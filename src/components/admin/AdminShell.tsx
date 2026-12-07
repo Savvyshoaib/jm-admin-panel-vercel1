@@ -3,7 +3,6 @@ import { Link, useLocation } from "wouter";
 import logoMewsOne from "../../../assets/images/mews-one-logo.png";
 import {
   Activity,
-  AlertTriangle,
   BookOpen,
   Building2,
   Calculator,
@@ -156,11 +155,12 @@ const whatsappNavSections: {
       { href: "/whatsapp/webinars", label: "Webinars", icon: CalendarDays },
       { href: "/whatsapp/data", label: "Data", icon: Upload },
       { href: "/whatsapp/knowledge", label: "Knowledge", icon: BookOpen },
-      {
-        href: "/whatsapp/exceptions",
-        label: "Exceptions",
-        icon: AlertTriangle,
-      },
+      // Exceptions page hidden for now
+      // {
+      //   href: "/whatsapp/exceptions",
+      //   label: "Exceptions",
+      //   icon: AlertTriangle,
+      // },
     ],
   },
 ];

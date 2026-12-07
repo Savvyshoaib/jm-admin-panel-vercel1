@@ -44,7 +44,6 @@ import {
   upcomingWebinars,
   whatsappActivitySeries,
   whatsappLeads,
-  workerExceptions,
   type MetricCardState,
 } from "@/data/whatsappWorkerMock";
 import { formatDateTime } from "@/lib/format";
@@ -135,7 +134,7 @@ export function WhatsAppOverviewPage() {
           <p className="max-w-2xl text-sm text-muted-foreground">
             {attention.length} leads need attention · {highIntentCount} high
             intent / link sent · {handoffCount} handoffs · {verifiedCount}{" "}
-            verified booked · {workerExceptions.length} routing exceptions.
+            verified booked.
           </p>
         </div>
         <div className="flex flex-col items-stretch gap-2 sm:items-end">
@@ -183,9 +182,6 @@ export function WhatsAppOverviewPage() {
             </Button>
             <Button variant="outline" size="sm" className="rounded-xl" asChild>
               <Link href="/whatsapp/knowledge">Knowledge base</Link>
-            </Button>
-            <Button variant="outline" size="sm" className="rounded-xl" asChild>
-              <Link href="/whatsapp/exceptions">Exceptions</Link>
             </Button>
             <Button size="sm" className="rounded-xl" asChild>
               <Link href="/whatsapp/leads">Open lead pool</Link>
@@ -249,11 +245,6 @@ export function WhatsAppOverviewPage() {
             <Button variant="outline" size="sm" className="rounded-xl" asChild>
               <Link href="/whatsapp/leads?filter=link_sent">
                 {linkSentCount} Link / awaiting
-              </Link>
-            </Button>
-            <Button variant="outline" size="sm" className="rounded-xl" asChild>
-              <Link href="/whatsapp/exceptions">
-                {workerExceptions.length} Exceptions
               </Link>
             </Button>
           </div>

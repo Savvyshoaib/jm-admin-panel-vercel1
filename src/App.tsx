@@ -52,7 +52,6 @@ import {
 } from "@/pages/whatsapp/WebinarDetail";
 import { WhatsAppDataPage } from "@/pages/whatsapp/Data";
 import { WhatsAppKnowledgeBasePage } from "@/pages/whatsapp/KnowledgeBase";
-import { WhatsAppExceptionsPage } from "@/pages/whatsapp/Exceptions";
 import { MailInboxPage } from "@/pages/mail/Inbox";
 import { MailTemplatesPage } from "@/pages/mail/Templates";
 import { MailCampaignsPage } from "@/pages/mail/Campaigns";
@@ -320,10 +319,9 @@ function Routes() {
           <WhatsAppKnowledgeBasePage />
         </Protected>
       </Route>
+      {/* Exceptions page hidden for now */}
       <Route path="/whatsapp/exceptions">
-        <Protected>
-          <WhatsAppExceptionsPage />
-        </Protected>
+        <Redirect to="/whatsapp" />
       </Route>
       <Route>
         <Redirect to="/" />

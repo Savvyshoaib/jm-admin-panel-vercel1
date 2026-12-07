@@ -480,9 +480,6 @@ export function WhatsAppLeadDetailPage() {
               </li>
             ))}
           </ul>
-          <Button variant="outline" size="sm" className="rounded-xl" asChild>
-            <Link href="/whatsapp/exceptions">Open exception queue</Link>
-          </Button>
         </section>
       ) : null}
 
