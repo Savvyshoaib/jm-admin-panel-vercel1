@@ -3,6 +3,8 @@ import { Link, useLocation } from "wouter";
 import logoMewsOne from "../../../assets/images/mews-one-logo.png";
 import {
   Activity,
+  AlertTriangle,
+  BookOpen,
   Building2,
   Calculator,
   CalendarDays,
@@ -21,6 +23,7 @@ import {
   LogOut,
   Landmark,
   Clock,
+  FileSpreadsheet,
   Upload,
   X,
 } from "lucide-react";
@@ -100,6 +103,12 @@ type AdminNavItem = {
 const adminNavItems: AdminNavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, resource: "dashboard" },
   { href: "/investors", label: "Investors", icon: UserCircle2, resource: "investors" },
+  {
+    href: "/data-upload",
+    label: "Data upload",
+    icon: FileSpreadsheet,
+    resource: "investors",
+  },
   { href: "/properties", label: "Properties", icon: Building2, resource: "properties" },
   { href: "/developments", label: "Developments", icon: Landmark, resource: "developments" },
   { href: "/coming-soon", label: "Coming soon", icon: Clock, resource: "content" },
@@ -146,6 +155,12 @@ const whatsappNavSections: {
       { href: "/whatsapp/leads", label: "Leads", icon: UserCircle2 },
       { href: "/whatsapp/webinars", label: "Webinars", icon: CalendarDays },
       { href: "/whatsapp/data", label: "Data", icon: Upload },
+      { href: "/whatsapp/knowledge", label: "Knowledge", icon: BookOpen },
+      {
+        href: "/whatsapp/exceptions",
+        label: "Exceptions",
+        icon: AlertTriangle,
+      },
     ],
   },
 ];

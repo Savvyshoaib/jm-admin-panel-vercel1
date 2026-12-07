@@ -92,41 +92,53 @@ export function PaymentsPage() {
       {
         key: "investor",
         header: "Investor",
+        sortValue: (r) =>
+          investors.find((i) => i.id === r.investorId)?.name ?? r.investorId,
         cell: (r) =>
           investors.find((i) => i.id === r.investorId)?.name ?? r.investorId,
       },
       {
         key: "property",
         header: "Property",
+        sortValue: (r) =>
+          properties.find((p) => p.id === r.propertyId)?.name ?? r.propertyId,
         cell: (r) =>
           properties.find((p) => p.id === r.propertyId)?.name ?? r.propertyId,
       },
       {
         key: "total",
         header: "Total",
+        sortValue: (r) => r.totalPurchaseAmount,
         cell: (r) => formatCurrency(r.totalPurchaseAmount),
         className: "tabular-nums",
       },
       {
         key: "paid",
         header: "Paid",
+        sortValue: (r) => scheduleMetrics(r).paid,
         cell: (r) => formatCurrency(scheduleMetrics(r).paid),
         className: "tabular-nums",
       },
       {
         key: "remaining",
         header: "Remaining",
+        sortValue: (r) => scheduleMetrics(r).remaining,
         cell: (r) => formatCurrency(scheduleMetrics(r).remaining),
         className: "tabular-nums",
       },
       {
         key: "next",
         header: "Next due",
+        sortValue: (r) => {
+          const due = scheduleMetrics(r).next?.dueDate;
+          return due ? Date.parse(due) : null;
+        },
         cell: (r) => formatDate(scheduleMetrics(r).next?.dueDate),
       },
       {
         key: "progress",
         header: "Progress",
+        sortValue: (r) => scheduleMetrics(r).progress,
         cell: (r) => `${scheduleMetrics(r).progress}%`,
       },
     ],
@@ -308,12 +320,18 @@ export function PaymentsPage() {
               {
                 key: "value",
                 header: "Amount",
+                sortValue: (r) => r.value,
                 cell: (r) =>
                   r.percentOrAmount === "percent"
                     ? `${r.value}%`
                     : formatCurrency(r.value),
               },
-              { key: "due", header: "Due", cell: (r) => formatDate(r.dueDate) },
+              {
+                key: "due",
+                header: "Due",
+                sortValue: (r) => (r.dueDate ? Date.parse(r.dueDate) : null),
+                cell: (r) => formatDate(r.dueDate),
+              },
               {
                 key: "status",
                 header: "Status",
@@ -322,6 +340,7 @@ export function PaymentsPage() {
               {
                 key: "update",
                 header: "Update",
+                sortable: false,
                 cell: (r) =>
                   canMutate("payments") ? (
                     <div onClick={(e) => e.stopPropagation()}>

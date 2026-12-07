@@ -4,6 +4,9 @@ export type LeadStatus =
   | "New"
   | "Not Contacted"
   | "Contacted"
+  | "Link Sent"
+  | "Awaiting Booking"
+  | "Verified Booked"
   | "Active Conversation"
   | "Qualified"
   | "Nurture"
@@ -12,6 +15,29 @@ export type LeadStatus =
   | "No Response"
   | "Closed"
   | "Opted Out";
+
+/** Distinct from pipeline LeadStatus — booking evidence for ops. */
+export type BookingState =
+  | "none"
+  | "link_sent"
+  | "awaiting"
+  | "verified"
+  | "cancelled"
+  | "rescheduled"
+  | "invalid_link";
+
+export type OwnerStatus = "assigned" | "missing" | "ambiguous" | "on_leave";
+
+export type HandoffState = "none" | "pending" | "failed" | "success";
+
+export type DataCompleteness = "complete" | "partial" | "unknown";
+
+export type MetricCardState =
+  | "ready"
+  | "loading"
+  | "empty"
+  | "error"
+  | "unavailable";
 
 export type CampaignStatus =
   | "Draft"
@@ -62,6 +88,18 @@ export type WhatsAppLead = {
   funding: string;
   timeline: string;
   preferredLocations: string[];
+  /** Known vs missing qualification answers for detail UI. */
+  completeness: DataCompleteness;
+  inbound: boolean;
+  hasConflict: boolean;
+  conflictReason: string | null;
+  ownerStatus: OwnerStatus;
+  ownerName: string | null;
+  bookingState: BookingState;
+  bookingEvidence: string | null;
+  handoffState: HandoffState;
+  /** Resume automation only when authorised (demo gate). */
+  canResumeAutomation: boolean;
 };
 
 export type AudiencePreview = {
@@ -92,6 +130,13 @@ export type WhatsAppWebinar = {
   audience: AudiencePreview;
   suggestedCriteria: string[];
   description: string;
+  url?: string;
+  templateName?: string;
+  templatePreview?: string;
+  /** Outreach allowed only after relevance scope is approved. */
+  relevanceApproved?: boolean;
+  /** Per-lead explainable match reasons. */
+  leadMatchReasons?: Record<string, string[]>;
 };
 
 export type UploadHistoryItem = {
@@ -103,7 +148,105 @@ export type UploadHistoryItem = {
   rowsNew: number;
   rowsDuplicate: number;
   rowsInvalid: number;
+  rowsConflict: number;
+  rowsEligible: number;
+  rowsExcluded: number;
   status: "Completed" | "Partial" | "Failed";
+};
+
+export type ImportRowIssue = {
+  row: number;
+  name: string;
+  phone: string;
+  kind: "invalid" | "duplicate" | "conflict";
+  reason: string;
+};
+
+export type ImportWizardResult = {
+  fileName: string;
+  columnsDetected: string[];
+  mapping: Record<string, string>;
+  rowsTotal: number;
+  rowsNew: number;
+  rowsDuplicate: number;
+  rowsInvalid: number;
+  rowsConflict: number;
+  rowsEligible: number;
+  rowsExcluded: number;
+  issues: ImportRowIssue[];
+  templateId: string;
+  status: UploadHistoryItem["status"];
+};
+
+export type MessageTemplate = {
+  id: string;
+  name: string;
+  preview: string;
+  approved: boolean;
+};
+
+export type KnowledgeDocStatus =
+  | "approved"
+  | "processing"
+  | "failed"
+  | "uploading";
+
+export type KnowledgeDocument = {
+  id: string;
+  title: string;
+  source: "upload" | "cms";
+  status: KnowledgeDocStatus;
+  uploadedAt: string;
+  uploadedBy: string;
+  sizeLabel: string;
+  failureReason: string | null;
+  progress: number | null;
+};
+
+export type CmsPropertySource = {
+  id: string;
+  label: string;
+  lastSyncAt: string | null;
+  freshness: "fresh" | "stale" | "unavailable" | "unknown";
+  note: string;
+  readOnly: true;
+};
+
+export type SendRecipientOutcome = {
+  id: string;
+  name: string;
+  phone: string;
+  outcome: "delivered" | "excluded" | "failed" | "skipped";
+  reason: string;
+  retryable: boolean;
+};
+
+export type LeadRecentEvent = {
+  id: string;
+  at: string;
+  label: string;
+  detail: string;
+};
+
+export type WorkerException = {
+  id: string;
+  leadId: string;
+  leadName: string;
+  kind:
+    | "owner_missing"
+    | "owner_ambiguous"
+    | "owner_on_leave"
+    | "invalid_link"
+    | "handoff_pending"
+    | "handoff_failed"
+    | "transfer_pending"
+    | "transfer_failed"
+    | "booking_awaiting"
+    | "opt_out";
+  title: string;
+  detail: string;
+  evidence: string;
+  authorisedCorrection: boolean;
 };
 
 export type OverviewMetric = {
@@ -112,6 +255,7 @@ export type OverviewMetric = {
   value: string;
   hint: string;
   tone?: "up" | "down" | "neutral";
+  state?: MetricCardState;
 };
 
 export type ActivityItem = {
@@ -127,9 +271,23 @@ export const WORKER_NAME = "Joe - WhatsApp Sales";
 export const INTERAKT_CONNECTED = true;
 
 export const overviewMetrics: OverviewMetric[] = [
-  { key: "total", label: "Total leads", value: "8", hint: "In lead pool" },
-  { key: "new", label: "New leads", value: "1", hint: "Awaiting outreach", tone: "up" },
-  { key: "contacted", label: "Contacted", value: "7", hint: "Business-initiated" },
+  { key: "total", label: "Total leads", value: "10", hint: "In lead pool" },
+  { key: "new", label: "New / inbound", value: "2", hint: "Awaiting outreach", tone: "up" },
+  { key: "contacted", label: "Contacted", value: "6", hint: "Business-initiated — not booked" },
+  {
+    key: "link_sent",
+    label: "Link sent",
+    value: "2",
+    hint: "Booking link shared",
+    tone: "up",
+  },
+  {
+    key: "verified_booked",
+    label: "Verified booked",
+    value: "1",
+    hint: "Evidence confirmed",
+    tone: "up",
+  },
   {
     key: "active",
     label: "Active conversations",
@@ -144,34 +302,44 @@ export const overviewMetrics: OverviewMetric[] = [
     tone: "up",
   },
   {
-    key: "no_response",
-    label: "No response",
-    value: "29%",
-    hint: "Of contacted",
-    tone: "down",
-  },
-  {
     key: "high_intent",
     label: "High intent",
-    value: "3",
+    value: "2",
     hint: "Ready for rep",
     tone: "up",
   },
   {
     key: "handoffs",
     label: "Human handoffs",
-    value: "1",
-    hint: "Automation paused",
+    value: "2",
+    hint: "Pending / failed",
     tone: "down",
   },
-  { key: "bookings", label: "Bookings", value: "1", hint: "Consultations", tone: "up" },
   {
-    key: "webinars",
-    label: "Upcoming webinars",
-    value: "12",
-    hint: "Relevance matched",
+    key: "exceptions",
+    label: "Routing exceptions",
+    value: "3",
+    hint: "Owner / link issues",
+    tone: "down",
+    state: "ready",
   },
 ];
+
+/** Demo KPI state variants for design handover (toggleable on Overview). */
+export const overviewMetricStateDemos: Record<
+  MetricCardState,
+  Partial<OverviewMetric>
+> = {
+  ready: {},
+  loading: { value: "—", hint: "Loading…", state: "loading" },
+  empty: { value: "0", hint: "No data in range", state: "empty" },
+  error: { value: "—", hint: "Could not load", state: "error" },
+  unavailable: {
+    value: "—",
+    hint: "Metric unavailable",
+    state: "unavailable",
+  },
+};
 
 /** Demo chart series — UI-only until WhatsApp worker APIs exist. */
 export const engagementSeries = [
@@ -183,23 +351,26 @@ export const engagementSeries = [
 
 /** Tiny sparkline values for overview KPI cards. */
 export const metricSparks: Record<string, number[]> = {
-  total: [3, 4, 5, 6, 6, 7, 8],
-  new: [0, 1, 0, 2, 1, 0, 1],
-  contacted: [1, 2, 3, 4, 5, 6, 7],
+  total: [3, 4, 5, 6, 7, 9, 10],
+  new: [0, 1, 0, 2, 1, 1, 2],
+  contacted: [1, 2, 3, 4, 5, 5, 6],
+  link_sent: [0, 0, 1, 1, 1, 2, 2],
+  verified_booked: [0, 0, 0, 0, 0, 1, 1],
   active: [0, 1, 1, 0, 1, 1, 1],
   response: [40, 48, 55, 62, 58, 68, 71],
-  no_response: [60, 52, 45, 38, 42, 32, 29],
-  high_intent: [0, 1, 1, 2, 2, 3, 3],
-  handoffs: [0, 0, 1, 1, 1, 1, 1],
-  bookings: [0, 0, 0, 0, 1, 1, 1],
-  webinars: [4, 6, 7, 8, 9, 11, 12],
+  high_intent: [0, 1, 1, 2, 2, 2, 2],
+  handoffs: [0, 0, 1, 1, 1, 2, 2],
+  exceptions: [0, 1, 1, 2, 2, 3, 3],
 };
 
 export const pipelineByStatus: { status: LeadStatus; count: number }[] = [
   { status: "Active Conversation", count: 1 },
   { status: "High Intent", count: 1 },
-  { status: "Qualified", count: 1 },
+  { status: "Link Sent", count: 1 },
+  { status: "Awaiting Booking", count: 1 },
+  { status: "Verified Booked", count: 1 },
   { status: "Human Handoff", count: 1 },
+  { status: "Contacted", count: 1 },
   { status: "Nurture", count: 1 },
   { status: "No Response", count: 1 },
   { status: "Not Contacted", count: 1 },
@@ -251,6 +422,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Mortgage",
     timeline: "Within 4 months",
     preferredLocations: ["Birmingham", "Midlands"],
+    completeness: "complete",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "assigned",
+    ownerName: "Johnny Conran",
+    bookingState: "none",
+    bookingEvidence: null,
+    handoffState: "none",
+    canResumeAutomation: false,
   },
   {
     id: "lead-priya",
@@ -261,16 +442,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     budget: 180_000,
     interest: "High",
     readiness: "Ready Now",
-    status: "High Intent",
+    status: "Link Sent",
     source: "Birmingham Investment Opportunities",
     assignedRep: "Johnny Conran",
     conversationSummary:
-      "High intent - requesting an advisor call on Leeds stock within 2 months.",
+      "High intent — booking link sent for Leeds consultation; awaiting calendar confirmation.",
     profileNotes:
-      "Strong interest in Leeds yield stock. Asking for advisor availability this week. Budget flexible around £180k with deposit ready.",
-    stage: "Consultation request",
+      "Strong interest in Leeds yield stock. Booking link shared. Budget flexible around £180k with deposit ready.",
+    stage: "Link sent — await booking",
     qualificationPct: 82,
-    outreachNote: "Requested advisor call",
+    outreachNote: "Booking link sent",
     lastContactedAt: "2026-09-04T13:10:00Z",
     lastResponseAt: "2026-09-04T14:40:00Z",
     handoffRequested: false,
@@ -279,6 +460,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Cash + mortgage",
     timeline: "Within 2 months",
     preferredLocations: ["Leeds", "Yorkshire"],
+    completeness: "complete",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "assigned",
+    ownerName: "Johnny Conran",
+    bookingState: "link_sent",
+    bookingEvidence: "Interakt template ‘ConsultLink_UK’ delivered 4 Sep 14:42",
+    handoffState: "none",
+    canResumeAutomation: false,
   },
   {
     id: "lead-elena",
@@ -293,7 +484,7 @@ export const whatsappLeads: WhatsAppLead[] = [
     source: "How to Invest in UK Property",
     assignedRep: "Johnny Conran",
     conversationSummary:
-      "Requested a human advisor - automation paused until resume.",
+      "Requested a human advisor — handoff pending; automation paused until authorised resume.",
     profileNotes:
       "Overseas buyer based in Milan. Prefers speaking with a human about tax and remittance before continuing WhatsApp automation.",
     stage: "Human handoff",
@@ -307,6 +498,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Cash",
     timeline: "3–6 months",
     preferredLocations: ["Manchester", "London"],
+    completeness: "partial",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "on_leave",
+    ownerName: "Johnny Conran",
+    bookingState: "none",
+    bookingEvidence: null,
+    handoffState: "pending",
+    canResumeAutomation: true,
   },
   {
     id: "lead-fatima",
@@ -317,16 +518,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     budget: 320_000,
     interest: "High",
     readiness: "Ready Now",
-    status: "Qualified",
+    status: "Verified Booked",
     source: "How to Invest in UK Property",
     assignedRep: "Johnny Conran",
     conversationSummary:
-      "Qualified cash buyer for Birmingham - consultation booked.",
+      "Verified booked — Birmingham consultation confirmed with calendar evidence.",
     profileNotes:
-      "Cash buyer targeting Birmingham. Consultation booked with Johnny. Strong fit for off-plan and completed stock.",
-    stage: "Consultation booked",
+      "Cash buyer targeting Birmingham. Consultation verified booked with Johnny. Strong fit for off-plan and completed stock.",
+    stage: "Verified booked",
     qualificationPct: 90,
-    outreachNote: "Booked consultation",
+    outreachNote: "Verified consultation",
     lastContactedAt: "2026-09-05T13:20:00Z",
     lastResponseAt: "2026-09-05T14:05:00Z",
     handoffRequested: false,
@@ -335,6 +536,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Cash",
     timeline: "Immediate",
     preferredLocations: ["Birmingham"],
+    completeness: "complete",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "assigned",
+    ownerName: "Johnny Conran",
+    bookingState: "verified",
+    bookingEvidence: "Calendar invite accepted · Johnny Conran · 8 Sep 10:00 BST",
+    handoffState: "success",
+    canResumeAutomation: false,
   },
   {
     id: "lead-ahmed",
@@ -345,11 +556,11 @@ export const whatsappLeads: WhatsAppLead[] = [
     budget: 400_000,
     interest: "Medium",
     readiness: "Exploring",
-    status: "Nurture",
+    status: "Contacted",
     source: "External ad",
     assignedRep: "Amelia Hart",
     conversationSummary:
-      "On a light nurture cadence while he researches Dubai cash purchases.",
+      "Contacted on nurture cadence — researching Dubai cash purchases (not link sent / not booked).",
     profileNotes:
       "UAE-based cash buyer exploring Dubai off-plan. Not ready for heavy outreach; prefer nurture cadence.",
     stage: "Nurture",
@@ -363,6 +574,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Cash",
     timeline: "6–12 months",
     preferredLocations: ["Dubai", "Abu Dhabi"],
+    completeness: "partial",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "assigned",
+    ownerName: "Amelia Hart",
+    bookingState: "none",
+    bookingEvidence: null,
+    handoffState: "none",
+    canResumeAutomation: false,
   },
   {
     id: "lead-james",
@@ -376,7 +597,7 @@ export const whatsappLeads: WhatsAppLead[] = [
     status: "Not Contacted",
     source: "Spreadsheet upload",
     assignedRep: "Amelia Hart",
-    conversationSummary: "Imported lead - no outreach yet.",
+    conversationSummary: "Imported lead — partial data; no outreach yet.",
     profileNotes:
       "Imported from September lead sheet. Phone valid; email pending verification. No conversation started.",
     stage: "New import",
@@ -390,6 +611,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Unknown",
     timeline: "Unknown",
     preferredLocations: [],
+    completeness: "unknown",
+    inbound: false,
+    hasConflict: true,
+    conflictReason: "Phone matches existing CRM contact under a different email",
+    ownerStatus: "missing",
+    ownerName: null,
+    bookingState: "none",
+    bookingEvidence: null,
+    handoffState: "none",
+    canResumeAutomation: false,
   },
   {
     id: "lead-tom",
@@ -403,7 +634,7 @@ export const whatsappLeads: WhatsAppLead[] = [
     status: "Opted Out",
     source: "External ad",
     assignedRep: "Amelia Hart",
-    conversationSummary: "Opted out - excluded from further WhatsApp outreach.",
+    conversationSummary: "Opted out — excluded from further WhatsApp outreach.",
     profileNotes: "Explicitly opted out of WhatsApp messaging. Keep in CRM only.",
     stage: "Opted out",
     qualificationPct: 10,
@@ -416,6 +647,16 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Mortgage",
     timeline: "Unknown",
     preferredLocations: ["London"],
+    completeness: "partial",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "assigned",
+    ownerName: "Amelia Hart",
+    bookingState: "none",
+    bookingEvidence: null,
+    handoffState: "none",
+    canResumeAutomation: false,
   },
   {
     id: "lead-chris",
@@ -430,7 +671,7 @@ export const whatsappLeads: WhatsAppLead[] = [
     source: "Organic inbound",
     assignedRep: "Amelia Hart",
     conversationSummary:
-      "No reply after first qualification opener about London.",
+      "Inbound lead — no reply after first qualification opener about London.",
     profileNotes:
       "Inbound interest in London stock at £500k. No reply after opener; schedule a polite follow-up.",
     stage: "Follow-up due",
@@ -444,6 +685,92 @@ export const whatsappLeads: WhatsAppLead[] = [
     funding: "Cash + mortgage",
     timeline: "6 months",
     preferredLocations: ["London"],
+    completeness: "partial",
+    inbound: true,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "assigned",
+    ownerName: "Amelia Hart",
+    bookingState: "none",
+    bookingEvidence: null,
+    handoffState: "none",
+    canResumeAutomation: false,
+  },
+  {
+    id: "lead-maya",
+    name: "Maya Chen",
+    email: "maya.chen@example.com",
+    phone: "+447700222333",
+    market: "UK",
+    budget: 275_000,
+    interest: "High",
+    readiness: "Ready Now",
+    status: "Awaiting Booking",
+    source: "Organic inbound",
+    assignedRep: "Amelia Hart",
+    conversationSummary:
+      "Awaiting booking — link opened; calendar not yet confirmed.",
+    profileNotes:
+      "Inbound UK buyer. Link sent and opened; waiting for verified calendar booking before marking booked.",
+    stage: "Awaiting booking",
+    qualificationPct: 78,
+    outreachNote: "Awaiting calendar confirm",
+    lastContactedAt: "2026-09-06T11:00:00Z",
+    lastResponseAt: "2026-09-06T11:20:00Z",
+    handoffRequested: false,
+    whatsappConsent: true,
+    optedOut: false,
+    funding: "Mortgage",
+    timeline: "Within 3 months",
+    preferredLocations: ["Manchester"],
+    completeness: "complete",
+    inbound: true,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "ambiguous",
+    ownerName: null,
+    bookingState: "awaiting",
+    bookingEvidence: "Link opened 6 Sep 11:18 — no calendar accept yet",
+    handoffState: "none",
+    canResumeAutomation: false,
+  },
+  {
+    id: "lead-omar",
+    name: "Omar Khalid",
+    email: "omar.khalid@example.com",
+    phone: "+971509998877",
+    market: "UAE",
+    budget: 550_000,
+    interest: "High",
+    readiness: "Near Term",
+    status: "High Intent",
+    source: "Dubai Property Market Briefing",
+    assignedRep: "Amelia Hart",
+    conversationSummary:
+      "High intent UAE buyer — invalid booking link; needs authorised correction.",
+    profileNotes:
+      "Cash buyer for Dubai. Booking link returned 404. Owner on leave; correction route authorised for ops lead.",
+    stage: "Invalid booking link",
+    qualificationPct: 70,
+    outreachNote: "Fix booking link",
+    lastContactedAt: "2026-09-06T09:00:00Z",
+    lastResponseAt: "2026-09-06T09:40:00Z",
+    handoffRequested: true,
+    whatsappConsent: true,
+    optedOut: false,
+    funding: "Cash",
+    timeline: "Within 4 months",
+    preferredLocations: ["Dubai"],
+    completeness: "complete",
+    inbound: false,
+    hasConflict: false,
+    conflictReason: null,
+    ownerStatus: "on_leave",
+    ownerName: "Amelia Hart",
+    bookingState: "invalid_link",
+    bookingEvidence: "Link error 404 · template ConsultLink_UAE expired",
+    handoffState: "failed",
+    canResumeAutomation: true,
   },
 ];
 
@@ -453,7 +780,7 @@ export const recentActivity: ActivityItem[] = [
     leadId: "lead-fatima",
     leadName: "Fatima Al-Sayed",
     initials: "FA",
-    summary: "Qualified cash buyer for Birmingham - consultation booked.",
+    summary: "Verified booked — Birmingham consultation confirmed with evidence.",
     at: "2026-09-05T14:05:00Z",
   },
   {
@@ -844,6 +1171,9 @@ export const uploadHistorySeed: UploadHistoryItem[] = [
     rowsNew: 28,
     rowsDuplicate: 10,
     rowsInvalid: 4,
+    rowsConflict: 2,
+    rowsEligible: 24,
+    rowsExcluded: 4,
     status: "Partial",
   },
   {
@@ -855,6 +1185,9 @@ export const uploadHistorySeed: UploadHistoryItem[] = [
     rowsNew: 51,
     rowsDuplicate: 12,
     rowsInvalid: 2,
+    rowsConflict: 0,
+    rowsEligible: 48,
+    rowsExcluded: 3,
     status: "Completed",
   },
   {
@@ -866,9 +1199,359 @@ export const uploadHistorySeed: UploadHistoryItem[] = [
     rowsNew: 15,
     rowsDuplicate: 3,
     rowsInvalid: 0,
+    rowsConflict: 1,
+    rowsEligible: 14,
+    rowsExcluded: 1,
     status: "Completed",
   },
 ];
+
+export const messageTemplates: MessageTemplate[] = [
+  {
+    id: "tpl-intro",
+    name: "UK_Intro_Opener",
+    preview:
+      "Hi {{name}}, it's Joe from Joseph Mews. You asked about UK property — happy to share a short briefing if useful.",
+    approved: true,
+  },
+  {
+    id: "tpl-webinar",
+    name: "WebinarInvite_V1",
+    preview:
+      "Hi {{name}}, you're invited to {{webinar_title}} on {{date}}. Reply YES to register or tap the link: {{url}}",
+    approved: true,
+  },
+  {
+    id: "tpl-consult",
+    name: "ConsultLink_UK",
+    preview:
+      "Hi {{name}}, here's {{rep}}'s booking link for a consultation: {{booking_url}}",
+    approved: true,
+  },
+];
+
+export const knowledgeDocuments: KnowledgeDocument[] = [
+  {
+    id: "kb-1",
+    title: "UK investor FAQ (approved)",
+    source: "upload",
+    status: "approved",
+    uploadedAt: "2026-09-01T09:00:00Z",
+    uploadedBy: "Amelia Hart",
+    sizeLabel: "240 KB",
+    failureReason: null,
+    progress: null,
+  },
+  {
+    id: "kb-2",
+    title: "Birmingham stock brief.pdf",
+    source: "upload",
+    status: "processing",
+    uploadedAt: "2026-09-06T08:30:00Z",
+    uploadedBy: "You",
+    sizeLabel: "1.2 MB",
+    failureReason: null,
+    progress: 62,
+  },
+  {
+    id: "kb-3",
+    title: "Dubai yields draft.docx",
+    source: "upload",
+    status: "failed",
+    uploadedAt: "2026-09-05T16:10:00Z",
+    uploadedBy: "Johnny Conran",
+    sizeLabel: "880 KB",
+    failureReason: "Unsupported format — convert to PDF or Markdown",
+    progress: null,
+  },
+  {
+    id: "kb-4",
+    title: "UAE off-plan talking points",
+    source: "upload",
+    status: "uploading",
+    uploadedAt: "2026-09-06T12:00:00Z",
+    uploadedBy: "You",
+    sizeLabel: "410 KB",
+    failureReason: null,
+    progress: 28,
+  },
+];
+
+export const cmsPropertySources: CmsPropertySource[] = [
+  {
+    id: "cms-uk",
+    label: "UK property CMS",
+    lastSyncAt: "2026-09-06T06:00:00Z",
+    freshness: "fresh",
+    note: "Read-only mirror of published listings. Not a live inventory claim.",
+    readOnly: true,
+  },
+  {
+    id: "cms-uae",
+    label: "UAE property CMS",
+    lastSyncAt: "2026-09-04T18:00:00Z",
+    freshness: "stale",
+    note: "Last sync >24h ago. Treat prices and availability as indicative only.",
+    readOnly: true,
+  },
+  {
+    id: "cms-dev",
+    label: "Developments CMS",
+    lastSyncAt: null,
+    freshness: "unavailable",
+    note: "Source unavailable — sync paused. No live availability claims.",
+    readOnly: true,
+  },
+  {
+    id: "cms-signals",
+    label: "Signals CMS bridge",
+    lastSyncAt: null,
+    freshness: "unknown",
+    note: "Freshness unknown — backend did not return a sync timestamp. Do not invent one.",
+    readOnly: true,
+  },
+];
+
+export function mockSendOutcomes(
+  eligible: number,
+  excluded: number,
+): SendRecipientOutcome[] {
+  const rows: SendRecipientOutcome[] = [];
+  for (let i = 0; i < Math.min(eligible, 5); i++) {
+    rows.push({
+      id: `out-ok-${i}`,
+      name: `Eligible lead ${i + 1}`,
+      phone: `+44770010${100 + i}`,
+      outcome: i === eligible - 1 && eligible > 2 ? "failed" : "delivered",
+      reason:
+        i === eligible - 1 && eligible > 2
+          ? "Provider timeout"
+          : "Template delivered",
+      retryable: i === eligible - 1 && eligible > 2,
+    });
+  }
+  for (let i = 0; i < Math.min(excluded, 3); i++) {
+    rows.push({
+      id: `out-ex-${i}`,
+      name: `Excluded lead ${i + 1}`,
+      phone: `+44770020${100 + i}`,
+      outcome: "excluded",
+      reason: i % 2 === 0 ? "Opted out" : "No WhatsApp consent",
+      retryable: false,
+    });
+  }
+  return rows;
+}
+
+export const leadRecentEvents: Record<string, LeadRecentEvent[]> = {
+  "lead-priya": [
+    {
+      id: "ev-p1",
+      at: "2026-09-04T14:42:00Z",
+      label: "Link sent",
+      detail: "ConsultLink_UK delivered — not verified booked",
+    },
+    {
+      id: "ev-p2",
+      at: "2026-09-04T14:40:00Z",
+      label: "High intent reply",
+      detail: "Requested advisor call within 2 months",
+    },
+  ],
+  "lead-fatima": [
+    {
+      id: "ev-f1",
+      at: "2026-09-05T14:06:00Z",
+      label: "Verified booked",
+      detail: "Calendar accept · Johnny Conran · 8 Sep 10:00 BST",
+    },
+    {
+      id: "ev-f2",
+      at: "2026-09-05T13:20:00Z",
+      label: "Link sent",
+      detail: "Preceded verified booking — kept distinct in timeline",
+    },
+  ],
+  "lead-elena": [
+    {
+      id: "ev-e1",
+      at: "2026-09-02T21:13:00Z",
+      label: "Handoff pending",
+      detail: "Automation paused until authorised resume",
+    },
+  ],
+  "lead-omar": [
+    {
+      id: "ev-o1",
+      at: "2026-09-06T09:45:00Z",
+      label: "Transfer failed",
+      detail: "Handoff to on-leave owner could not complete",
+    },
+    {
+      id: "ev-o2",
+      at: "2026-09-06T09:40:00Z",
+      label: "Invalid link",
+      detail: "ConsultLink_UAE 404",
+    },
+  ],
+  "lead-maya": [
+    {
+      id: "ev-m1",
+      at: "2026-09-06T11:18:00Z",
+      label: "Awaiting booking",
+      detail: "Link opened — calendar not confirmed",
+    },
+  ],
+};
+
+export const workerExceptions: WorkerException[] = [
+  {
+    id: "ex-1",
+    leadId: "lead-james",
+    leadName: "James Okafor",
+    kind: "owner_missing",
+    title: "Owner missing",
+    detail: "No assigned owner after import conflict review.",
+    evidence: "Import conflict · phone match without owner",
+    authorisedCorrection: true,
+  },
+  {
+    id: "ex-2",
+    leadId: "lead-maya",
+    leadName: "Maya Chen",
+    kind: "owner_ambiguous",
+    title: "Ambiguous owner",
+    detail: "Two reps matched inbound routing rules.",
+    evidence: "Awaiting booking · dual-match Johnny / Amelia",
+    authorisedCorrection: true,
+  },
+  {
+    id: "ex-3",
+    leadId: "lead-omar",
+    leadName: "Omar Khalid",
+    kind: "invalid_link",
+    title: "Invalid booking link",
+    detail: "Consult link returned 404; owner on leave.",
+    evidence: "Template ConsultLink_UAE expired",
+    authorisedCorrection: true,
+  },
+  {
+    id: "ex-4",
+    leadId: "lead-elena",
+    leadName: "Elena Rossi",
+    kind: "handoff_pending",
+    title: "Handoff pending",
+    detail: "Human handoff requested; owner on leave.",
+    evidence: "Automation paused · awaiting accept",
+    authorisedCorrection: true,
+  },
+  {
+    id: "ex-5",
+    leadId: "lead-omar",
+    leadName: "Omar Khalid",
+    kind: "handoff_failed",
+    title: "Handoff failed",
+    detail: "Handoff to on-leave owner could not complete.",
+    evidence: "Retry blocked until owner corrected",
+    authorisedCorrection: true,
+  },
+  {
+    id: "ex-5b",
+    leadId: "lead-omar",
+    leadName: "Omar Khalid",
+    kind: "transfer_failed",
+    title: "Transfer failed",
+    detail: "Agent transfer pending then failed — automation remains paused.",
+    evidence: "Transfer queue rejected · owner on leave",
+    authorisedCorrection: true,
+  },
+  {
+    id: "ex-6",
+    leadId: "lead-tom",
+    leadName: "Tom Baker",
+    kind: "opt_out",
+    title: "Opt-out visible",
+    detail: "Lead opted out — no resume or outbound. Non-overridable.",
+    evidence: "STOP message 20 Aug 17:00",
+    authorisedCorrection: false,
+  },
+  {
+    id: "ex-7",
+    leadId: "lead-elena",
+    leadName: "Elena Rossi",
+    kind: "transfer_pending",
+    title: "Transfer pending",
+    detail: "Human takeover requested; transfer to Johnny still pending.",
+    evidence: "Automation paused via handoff — resume only if authorised",
+    authorisedCorrection: true,
+  },
+];
+
+/** Per-webinar enrichment for relevance UI (demo). */
+export const webinarContextExtras: Record<
+  string,
+  {
+    url: string;
+    templateName: string;
+    templatePreview: string;
+    relevanceApproved: boolean;
+    leadMatchReasons: Record<string, string[]>;
+  }
+> = {
+  "web-uk-invest": {
+    url: "https://events.josephmews.com/uk-invest-sep",
+    templateName: "WebinarInvite_V1",
+    templatePreview: messageTemplates[1]!.preview,
+    relevanceApproved: true,
+    leadMatchReasons: {
+      "lead-sarah": ["Market UK", "High interest", "WhatsApp eligible"],
+      "lead-elena": ["Market UK", "Preferred Manchester/London"],
+      "lead-fatima": ["Market UK", "Verified booked — still relevant"],
+      "lead-james": ["Market UK", "Not contacted import"],
+      "lead-chris": ["Inbound UK", "London preference"],
+      "lead-priya": ["Market UK", "High intent / link sent"],
+    },
+  },
+  "web-bham": {
+    url: "https://events.josephmews.com/birmingham-oct",
+    templateName: "WebinarInvite_V1",
+    templatePreview: messageTemplates[1]!.preview,
+    relevanceApproved: false,
+    leadMatchReasons: {
+      "lead-sarah": ["Preferred Birmingham", "Budget ≥ £200k"],
+      "lead-fatima": ["Preferred Birmingham", "Ready Now"],
+    },
+  },
+  "web-cancelled-demo": {
+    url: "",
+    templateName: "WebinarInvite_V1",
+    templatePreview: messageTemplates[1]!.preview,
+    relevanceApproved: false,
+    leadMatchReasons: {},
+  },
+};
+
+export const importFieldOptions = [
+  "Ignore",
+  "Full name",
+  "Email",
+  "Phone",
+  "Market",
+  "Budget",
+  "Source",
+  "Consent",
+] as const;
+
+export const defaultImportMapping: Record<string, string> = {
+  name: "Full name",
+  email: "Email",
+  mobile: "Phone",
+  market: "Market",
+  budget: "Budget",
+  source: "Source",
+  consent: "Consent",
+  notes: "Ignore",
+};
 
 export const whatsappThreads: WhatsAppThreadMessage[] = [
   // Sarah Jones — active Birmingham / mortgage qualification
@@ -1091,15 +1774,77 @@ export function getMessagesForLead(leadId: string): WhatsAppThreadMessage[] {
 }
 
 export function getWebinarById(id: string): WhatsAppWebinar | undefined {
-  return whatsappWebinars.find((w) => w.id === id);
+  const base = whatsappWebinars.find((w) => w.id === id);
+  if (!base) return undefined;
+  return withWebinarContext(base);
+}
+
+export function withWebinarContext(w: WhatsAppWebinar): WhatsAppWebinar {
+  const extras = webinarContextExtras[w.id];
+  if (!extras) {
+    return {
+      ...w,
+      url: w.url ?? "https://events.josephmews.com/" + w.id,
+      templateName: w.templateName ?? "WebinarInvite_V1",
+      templatePreview:
+        w.templatePreview ?? messageTemplates[1]?.preview ?? "",
+      relevanceApproved: w.relevanceApproved ?? w.status !== "Draft",
+      leadMatchReasons:
+        w.leadMatchReasons ??
+        Object.fromEntries(
+          w.relevantLeadIds.map((id) => [
+            id,
+            w.suggestedCriteria.slice(0, 2),
+          ]),
+        ),
+    };
+  }
+  return { ...w, ...extras };
 }
 
 export function leadsNeedingAttention(): WhatsAppLead[] {
   return whatsappLeads.filter((l) =>
-    ["High Intent", "Human Handoff", "Active Conversation", "Qualified"].includes(
-      l.status,
-    ),
+    [
+      "High Intent",
+      "Human Handoff",
+      "Active Conversation",
+      "Link Sent",
+      "Awaiting Booking",
+      "Verified Booked",
+    ].includes(l.status),
   );
+}
+
+export function knownMissingAnswers(lead: WhatsAppLead): {
+  known: { label: string; value: string }[];
+  missing: string[];
+} {
+  const known: { label: string; value: string }[] = [];
+  const missing: string[] = [];
+  const push = (label: string, value: string | null | undefined, empty = false) => {
+    if (empty || !value || value === "Unknown" || value === "—") missing.push(label);
+    else known.push({ label, value });
+  };
+  push("Market", lead.market);
+  push(
+    "Budget",
+    lead.budget != null ? String(lead.budget) : null,
+    lead.budget == null,
+  );
+  push("Funding", lead.funding);
+  push("Timeline", lead.timeline);
+  push(
+    "Locations",
+    lead.preferredLocations.join(", ") || null,
+    lead.preferredLocations.length === 0,
+  );
+  push("Interest", lead.interest === "Unknown" ? null : lead.interest);
+  push("Readiness", lead.readiness === "Unknown" ? null : lead.readiness);
+  return { known, missing };
+}
+
+export function exceptionsForLead(leadId: string): WorkerException[] {
+  return workerExceptions.filter((e) => e.leadId === leadId);
 }
 
 export function upcomingWebinars(): WhatsAppWebinar[] {
@@ -1121,24 +1866,63 @@ export function leadInitials(name: string): string {
 }
 
 /** Client-side mock parse of a lead sheet (no real XLSX parsing). */
-export function mockParseLeadSheet(file: File): {
-  rowsTotal: number;
-  rowsNew: number;
-  rowsDuplicate: number;
-  rowsInvalid: number;
-  status: UploadHistoryItem["status"];
-} {
+export function mockParseLeadSheet(file: File): ImportWizardResult {
   const base = Math.max(12, Math.min(80, Math.round(file.size / 1800) || 24));
   const rowsInvalid = Math.min(5, Math.floor(base * 0.08));
   const rowsDuplicate = Math.min(12, Math.floor(base * 0.18));
-  const rowsNew = Math.max(0, base - rowsDuplicate - rowsInvalid);
+  const rowsConflict = Math.min(3, Math.floor(base * 0.05));
+  const rowsNew = Math.max(0, base - rowsDuplicate - rowsInvalid - rowsConflict);
+  const rowsExcluded = Math.min(rowsNew, rowsInvalid + Math.floor(rowsDuplicate / 2));
+  const rowsEligible = Math.max(0, rowsNew - Math.floor(rowsExcluded / 2));
   const status: UploadHistoryItem["status"] =
-    rowsInvalid > 0 ? "Partial" : rowsNew === 0 ? "Failed" : "Completed";
+    rowsInvalid > 0 || rowsConflict > 0
+      ? "Partial"
+      : rowsNew === 0
+        ? "Failed"
+        : "Completed";
+
+  const issues: ImportRowIssue[] = [];
+  for (let i = 0; i < rowsInvalid; i++) {
+    issues.push({
+      row: 4 + i,
+      name: `Invalid row ${i + 1}`,
+      phone: "+44invalid",
+      kind: "invalid",
+      reason: i % 2 === 0 ? "Phone not E.164" : "Missing name",
+    });
+  }
+  for (let i = 0; i < Math.min(rowsDuplicate, 3); i++) {
+    issues.push({
+      row: 12 + i,
+      name: `Duplicate ${i + 1}`,
+      phone: `+44770090${100 + i}`,
+      kind: "duplicate",
+      reason: "Phone already in lead pool",
+    });
+  }
+  for (let i = 0; i < rowsConflict; i++) {
+    issues.push({
+      row: 20 + i,
+      name: `Conflict ${i + 1}`,
+      phone: `+44771100${200 + i}`,
+      kind: "conflict",
+      reason: "Same phone, different email vs CRM",
+    });
+  }
+
   return {
+    fileName: file.name,
+    columnsDetected: Object.keys(defaultImportMapping),
+    mapping: { ...defaultImportMapping },
     rowsTotal: base,
     rowsNew,
     rowsDuplicate,
     rowsInvalid,
+    rowsConflict,
+    rowsEligible,
+    rowsExcluded,
+    issues,
+    templateId: "tpl-intro",
     status,
   };
 }

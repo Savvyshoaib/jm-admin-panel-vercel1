@@ -88,6 +88,7 @@ export function PriceHistoryPage() {
     {
       key: "property",
       header: "Property",
+      sortValue: (r) => r.propertyName || "",
       cell: (r) => (
         <div className="min-w-0">
           <p className="font-medium">{r.propertyName || "—"}</p>
@@ -100,29 +101,34 @@ export function PriceHistoryPage() {
     {
       key: "region",
       header: "Region",
+      sortValue: (r) => r.regionSlug || r.region || "",
       cell: (r) => r.regionSlug || r.region || "—",
       mobileHidden: true,
     },
     {
       key: "month",
       header: "Month",
+      sortValue: (r) => r.refMonth || "",
       cell: (r) => r.refMonth || "—",
     },
     {
       key: "change",
       header: "Change",
+      sortValue: (r) => r.percentageChange,
       cell: (r) => formatMaybePercent(r.percentageChange),
       mobileHidden: true,
     },
     {
       key: "previous",
       header: "Previous",
+      sortValue: (r) => r.previousValue,
       cell: (r) => formatMaybeCurrency(r.previousValue),
       mobileHidden: true,
     },
     {
       key: "new",
       header: "New value",
+      sortValue: (r) => r.newValue,
       cell: (r) => formatMaybeCurrency(r.newValue),
     },
     {
@@ -133,6 +139,7 @@ export function PriceHistoryPage() {
     {
       key: "created",
       header: "Created",
+      sortValue: (r) => (r.createdAt ? Date.parse(r.createdAt) : null),
       cell: (r) => formatDateTime(r.createdAt),
       mobileHidden: true,
     },
@@ -202,6 +209,8 @@ export function PriceHistoryPage() {
         emptyTitle="No price history yet"
         emptyDescription="UKHPI update logs will appear here when values are applied."
         onRowClick={(r) => setLocation(`/properties/price-history/${r.id}`)}
+        defaultSortKey="created"
+        defaultSortDir="desc"
       />
     </div>
   );

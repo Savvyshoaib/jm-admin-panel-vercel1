@@ -192,6 +192,7 @@ export async function mockCreateInvestor(input: {
   residencyStatus?: Investor["residencyStatus"];
   assignedAgentId?: string | null;
   accountStatus?: Investor["accountStatus"];
+  investorType?: Investor["investorType"];
   invitationStatus?: Investor["invitationStatus"];
   propertiesOwned?: number;
   buyingPower?: number;
@@ -212,6 +213,7 @@ export async function mockCreateInvestor(input: {
     residencyStatus: input.residencyStatus ?? "uk_resident",
     assignedAgentId: input.assignedAgentId ?? null,
     accountStatus: input.accountStatus ?? "pending",
+    investorType: input.investorType ?? "new",
     invitationStatus: input.invitationStatus ?? "sent",
     signUpStatus: "invited",
     intentLevel: "low",

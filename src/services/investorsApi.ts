@@ -58,6 +58,7 @@ export async function postInvestor(input: {
   residencyStatus?: Investor["residencyStatus"];
   assignedAgentId?: string | null;
   accountStatus?: Investor["accountStatus"];
+  investorType?: Investor["investorType"];
   invitationStatus?: Investor["invitationStatus"];
   intentLevel?: Investor["intentLevel"];
   investmentHorizon?: string;
@@ -79,6 +80,7 @@ export async function postInvestor(input: {
         ? null
         : Number(input.assignedAgentId) || input.assignedAgentId,
     accountStatus: input.accountStatus ?? "pending",
+    investorType: input.investorType ?? "new",
     invitationStatus: input.invitationStatus ?? null,
     intentLevel: input.intentLevel ?? "low",
     investmentHorizon: input.investmentHorizon ?? "",

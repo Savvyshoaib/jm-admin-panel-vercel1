@@ -121,3 +121,14 @@ export async function patchUser(
     message: envelopeMessage(raw, "Updated."),
   };
 }
+
+/** DELETE /admin/users/:id */
+export async function deleteUserRequest(
+  adminId: string,
+): Promise<{ message: string }> {
+  const raw = await apiRequest<ApiEnvelope<unknown>>(
+    endpoints.users.one(adminId),
+    { method: "DELETE" },
+  );
+  return { message: envelopeMessage(raw, "User deleted.") };
+}

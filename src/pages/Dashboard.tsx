@@ -469,12 +469,101 @@ export function DashboardPage() {
   }, [analytics.activity, stats?.recentActivity]);
 
   const highPrioritySignals = useMemo(() => {
-    const fromStats = stats?.highPrioritySignals ?? [];
-    if (fromStats.length > 0) return fromStats.slice(0, 4);
-    return analytics.signals
-      .filter((s) => String(s.intentLevel).toLowerCase() === "high")
-      .slice(0, 4);
-  }, [stats?.highPrioritySignals, analytics.signals]);
+    // Prefer live signals list so orphan/stale dashboard-stat rows never appear.
+    if (loaded.signals) {
+      return analytics.signals
+        .filter((s) => {
+          const level = String(s.intentLevel).toLowerCase();
+          return level === "high" || level === "urgent";
+        })
+        .sort(
+          (a, b) =>
+            Date.parse(b.generatedAt || "") - Date.parse(a.generatedAt || ""),
+        )
+        .slice(0, 4);
+    }
+    return (stats?.highPrioritySignals ?? []).slice(0, 4);
+  }, [loaded.signals, analytics.signals, stats?.highPrioritySignals]);
+
+  const newEnquiries = useMemo(() => {
+    if (loaded.enquiries) {
+      return [...analytics.enquiries]
+        .sort(
+          (a, b) =>
+            Date.parse(b.submittedAt || "") - Date.parse(a.submittedAt || ""),
+        )
+        .slice(0, 4);
+    }
+    return (stats?.newEnquiries ?? []).slice(0, 4);
+  }, [loaded.enquiries, analytics.enquiries, stats?.newEnquiries]);
+
+  /** Only investors that exist in CRM — never orphan invite rows from dashboard stats. */
+  const recentInvites = useMemo(() => {
+    if (!loaded.investors) {
+      return [];
+    }
+    return [...analytics.investors]
+      .filter((inv) => {
+        const signup = String(inv.signUpStatus || "").toLowerCase();
+        const invite = String(inv.invitationStatus || "").toLowerCase();
+        if (signup === "invited") return true;
+        return (
+          invite === "created" ||
+          invite === "sent" ||
+          invite === "delivered" ||
+          invite === "opened"
+        );
+      })
+      .sort(
+        (a, b) =>
+          Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""),
+      )
+      .slice(0, 4)
+      .map((inv) => ({
+        id: inv.id,
+        name: inv.name,
+        email: inv.email,
+        status: inv.invitationStatus || "sent",
+      }));
+  }, [loaded.investors, analytics.investors]);
+
+  const invitedUsersCount = useMemo(() => {
+    if (loaded.investors) {
+      return analytics.investors.filter((inv) => {
+        const signup = String(inv.signUpStatus || "").toLowerCase();
+        const invite = String(inv.invitationStatus || "").toLowerCase();
+        if (signup === "invited") return true;
+        return (
+          invite === "created" ||
+          invite === "sent" ||
+          invite === "delivered" ||
+          invite === "opened"
+        );
+      }).length;
+    }
+    return stats?.invitedUsers ?? 0;
+  }, [loaded.investors, analytics.investors, stats?.invitedUsers]);
+
+  const totalInvestorsCount = useMemo(() => {
+    if (loaded.investors) return analytics.investors.length;
+    return stats?.totalInvestors ?? 0;
+  }, [loaded.investors, analytics.investors, stats?.totalInvestors]);
+
+  const openEnquiriesCount = useMemo(() => {
+    if (loaded.enquiries) {
+      return analytics.enquiries.filter((e) => {
+        const s = String(e.status || "").toLowerCase();
+        return (
+          s === "new" ||
+          s === "assigned" ||
+          s === "contacted" ||
+          s === "in_progress" ||
+          s === "open"
+        );
+      }).length;
+    }
+    return stats?.openEnquiries ?? 0;
+  }, [loaded.enquiries, analytics.enquiries, stats?.openEnquiries]);
 
   const aiInsights = useMemo(() => {
     if (!stats) return [];
@@ -482,10 +571,10 @@ export function DashboardPage() {
       investorDeltaPct: deltaPct(investorDelta.current, investorDelta.prior),
       enquiryDeltaPct: deltaPct(enquiryDelta.current, enquiryDelta.prior),
       signalDeltaPct: deltaPct(signalDelta.current, signalDelta.prior),
-      openEnquiries: stats.openEnquiries,
+      openEnquiries: openEnquiriesCount,
       highSignals: highPrioritySignals.length,
-      totalInvestors: stats.totalInvestors,
-      invitedUsers: stats.invitedUsers,
+      totalInvestors: totalInvestorsCount,
+      invitedUsers: invitedUsersCount,
       holdingsTotal: portfolioTotal,
       periodLabel: periodHuman(period),
     });
@@ -495,6 +584,9 @@ export function DashboardPage() {
     enquiryDelta,
     signalDelta,
     highPrioritySignals.length,
+    openEnquiriesCount,
+    totalInvestorsCount,
+    invitedUsersCount,
     portfolioTotal,
     period,
   ]);
@@ -572,7 +664,7 @@ export function DashboardPage() {
       <div className="animate-stagger grid w-full grid-cols-2 gap-2.5 lg:grid-cols-4">
         <StatCard
           label="Total investors"
-          value={stats.totalInvestors}
+          value={totalInvestorsCount}
           href="/investors"
           hint={investorDelta.label}
           series={investorSeries}
@@ -580,7 +672,7 @@ export function DashboardPage() {
         />
         <StatCard
           label="Open enquiries"
-          value={stats.openEnquiries}
+          value={openEnquiriesCount}
           href="/enquiries"
           hint={enquiryDelta.label}
           series={enquirySeries}
@@ -651,7 +743,7 @@ export function DashboardPage() {
         />
         <StatCard
           label="Invited users"
-          value={stats.invitedUsers}
+          value={invitedUsersCount}
           href="/investors?filter=invited"
         />
       </div>
@@ -871,8 +963,12 @@ export function DashboardPage() {
             />
           ))}
         </Section>
-        <Section title="New enquiries" href="/enquiries">
-          {stats.newEnquiries.slice(0, 4).map((e) => (
+        <Section
+          title="New enquiries"
+          href="/enquiries"
+          emptyMessage="No enquiries in CRM yet."
+        >
+          {newEnquiries.map((e) => (
             <Row
               key={e.id}
               title={e.investorName}
@@ -881,8 +977,12 @@ export function DashboardPage() {
             />
           ))}
         </Section>
-        <Section title="Recent invites" href="/investors">
-          {stats.recentInvites.slice(0, 4).map((i) => (
+        <Section
+          title="Recent invites"
+          href="/investors?filter=invited"
+          emptyMessage="No invited investors in CRM."
+        >
+          {recentInvites.map((i) => (
             <Row
               key={i.id}
               title={i.name}

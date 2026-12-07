@@ -6,6 +6,7 @@ import type {
   Invitation,
   InvitationStatus,
   Investor,
+  InvestorType,
   Note,
   PortfolioAssignPlanType,
   PortfolioAssignedUnit,
@@ -39,6 +40,10 @@ function isRole(value: string): value is Role {
 
 function isAccountStatus(value: string): value is AccountStatus {
   return value === "active" || value === "inactive" || value === "pending";
+}
+
+function isInvestorType(value: string): value is InvestorType {
+  return value === "new" || value === "existing";
 }
 
 function isResidency(value: string): value is ResidencyStatus {
@@ -119,6 +124,10 @@ export function mapInvestor(raw: Record<string, unknown>): Investor {
   const intent = str(raw.intentLevel, "low");
   const risk = str(raw.riskAppetite, "balanced");
   const agent = raw.assignedAgentId;
+  const investorType = str(
+    raw.investorType ?? raw.investor_type,
+    "new",
+  ).toLowerCase();
 
   return {
     id: str(raw.id),
@@ -132,6 +141,7 @@ export function mapInvestor(raw: Record<string, unknown>): Investor {
     residencyStatus: isResidency(residency) ? residency : "unknown",
     assignedAgentId: agent == null || agent === "" ? null : str(agent),
     accountStatus: isAccountStatus(account) ? account : "pending",
+    investorType: isInvestorType(investorType) ? investorType : "new",
     invitationStatus: invite && isInviteStatus(invite) ? invite : null,
     signUpStatus: isSignUp(signUp) ? signUp : "not_invited",
     intentLevel: isIntent(intent) ? intent : "low",

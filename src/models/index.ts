@@ -12,6 +12,8 @@ export type InvitationStatus =
 export type SignUpStatus = "not_invited" | "invited" | "signed_up" | "first_login";
 export type IntentLevel = "low" | "medium" | "high" | "urgent";
 export type ResidencyStatus = "uk_resident" | "non_uk_resident" | "unknown";
+/** API `investorType`: new (Add New) | existing */
+export type InvestorType = "new" | "existing";
 
 export type DevelopmentStatus =
   | "draft"
@@ -196,6 +198,8 @@ export interface Investor {
   residencyStatus: ResidencyStatus;
   assignedAgentId: string | null;
   accountStatus: AccountStatus;
+  /** new = Add New, existing = Existing investor */
+  investorType: InvestorType;
   invitationStatus: InvitationStatus | null;
   signUpStatus: SignUpStatus;
   intentLevel: IntentLevel;

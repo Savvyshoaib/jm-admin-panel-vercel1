@@ -53,6 +53,11 @@ const usersSlice = createSlice({
       if (idx >= 0) state.items[idx] = action.payload;
       else state.items.unshift(action.payload);
     },
+    removeUserLocal(state, action: { payload: string }) {
+      state.items = state.items.filter(
+        (u) => String(u.id) !== String(action.payload),
+      );
+    },
     resetUsers() {
       return emptyCachedList();
     },
@@ -81,5 +86,10 @@ const usersSlice = createSlice({
   },
 });
 
-export const { invalidateUsers, upsertUser, resetUsers } = usersSlice.actions;
+export const {
+  invalidateUsers,
+  upsertUser,
+  removeUserLocal,
+  resetUsers,
+} = usersSlice.actions;
 export default usersSlice.reducer;

@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -29,6 +29,10 @@ import { EmptyState } from "@/components/admin/EmptyState";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+export type SortDirection = "asc" | "desc";
+
+export type SortValue = string | number | null | undefined;
+
 export interface Column<T> {
   key: string;
   header: string;
@@ -36,6 +40,13 @@ export interface Column<T> {
   className?: string;
   /** Hide this column in the mobile card meta list (still shown in desktop table). */
   mobileHidden?: boolean;
+  /**
+   * Column sorting is on by default for all columns except `actions`.
+   * Set `sortable: false` to opt out.
+   */
+  sortable?: boolean;
+  /** Value used for sorting; defaults to a best-effort lookup on the row by `key`. */
+  sortValue?: (row: T) => SortValue;
 }
 
 interface DataTableProps<T> {
@@ -53,7 +64,100 @@ interface DataTableProps<T> {
    * current `rows` array (full list passed in, not only the page slice).
    */
   onReorder?: (orderedIds: string[]) => void;
+  /** Enables drag-and-drop row reordering (separate from column sorting). */
   sortable?: boolean;
+  /** Initial column sort (e.g. newest-first created date). */
+  defaultSortKey?: string;
+  defaultSortDir?: SortDirection;
+}
+
+function compareSortValues(a: SortValue, b: SortValue, dir: SortDirection): number {
+  const mul = dir === "asc" ? 1 : -1;
+  if (a == null && b == null) return 0;
+  if (a == null || a === "") return 1;
+  if (b == null || b === "") return -1;
+  if (typeof a === "number" && typeof b === "number") {
+    if (!Number.isFinite(a) && !Number.isFinite(b)) return 0;
+    if (!Number.isFinite(a)) return 1;
+    if (!Number.isFinite(b)) return -1;
+    return (a - b) * mul;
+  }
+  return (
+    String(a).localeCompare(String(b), undefined, {
+      numeric: true,
+      sensitivity: "base",
+    }) * mul
+  );
+}
+
+function coerceSortValue(raw: unknown): SortValue {
+  if (raw == null) return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw === "boolean") return raw ? 1 : 0;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    // ISO-ish dates → numeric for correct chronological sort
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed) || trimmed.endsWith("Z")) {
+      const ts = Date.parse(trimmed);
+      if (Number.isFinite(ts)) return ts;
+    }
+    return trimmed;
+  }
+  if (raw instanceof Date) {
+    const ts = raw.getTime();
+    return Number.isFinite(ts) ? ts : null;
+  }
+  if (Array.isArray(raw)) return raw.length;
+  return String(raw);
+}
+
+const SORT_KEY_ALIASES: Record<string, string[]> = {
+  name: ["name", "investorName", "fullName", "title", "fileName"],
+  email: ["email"],
+  phone: ["phone"],
+  role: ["role"],
+  status: ["status", "accountStatus"],
+  assigned: ["assignedInvestorIds", "assignedCount"],
+  login: ["lastLoginAt", "lastActiveAt"],
+  invite: ["invitationStatus"],
+  created: ["createdAt", "dateAdded"],
+  added: ["createdAt", "dateAdded"],
+  active: ["lastActiveAt", "lastLoginAt"],
+  owned: ["ownedPropertyCount"],
+  investorType: ["investorType"],
+  agent: ["assignedAgentId", "agentName", "agent"],
+  country: ["country"],
+  nationality: ["nationality"],
+  residency: ["residency", "residencyStatus"],
+  development: ["developmentName", "developmentId"],
+  price: ["price", "askingPrice", "listPrice"],
+  beds: ["bedrooms", "beds"],
+  type: ["type", "propertyType", "investorType", "contentType"],
+  updated: ["updatedAt"],
+  date: ["date", "createdAt", "occurredAt"],
+  amount: ["amount", "value"],
+  investor: ["investorName", "name", "investor"],
+  property: ["propertyName", "property", "unitLabel"],
+};
+
+function defaultSortValueForKey<T>(row: T, key: string): SortValue {
+  const record = row as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(record, key)) {
+    return coerceSortValue(record[key]);
+  }
+  for (const alias of SORT_KEY_ALIASES[key] ?? []) {
+    if (Object.prototype.hasOwnProperty.call(record, alias)) {
+      return coerceSortValue(record[alias]);
+    }
+  }
+  return null;
+}
+
+function columnIsSortable<T>(col: Column<T>): boolean {
+  if (col.sortable === false) return false;
+  if (col.key === "actions" || col.key === "action") return false;
+  return true;
 }
 
 function DragHandle({
@@ -217,13 +321,29 @@ export function DataTable<T>({
   onPageChange,
   onReorder,
   sortable = Boolean(onReorder),
+  defaultSortKey,
+  defaultSortDir = "asc",
 }: DataTableProps<T>) {
+  const [sortKey, setSortKey] = useState<string | null>(defaultSortKey ?? null);
+  const [sortDir, setSortDir] = useState<SortDirection>(defaultSortDir);
+
+  const sortedRows = useMemo(() => {
+    if (!sortKey) return rows;
+    const col = columns.find((c) => c.key === sortKey);
+    if (!col || !columnIsSortable(col)) return rows;
+    const getValue =
+      col.sortValue ?? ((row: T) => defaultSortValueForKey(row, col.key));
+    return [...rows].sort((a, b) =>
+      compareSortValues(getValue(a), getValue(b), sortDir),
+    );
+  }, [rows, columns, sortKey, sortDir]);
+
   const pagingEnabled = Boolean(onPageChange);
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const slice = pagingEnabled
-    ? rows.slice((safePage - 1) * pageSize, safePage * pageSize)
-    : rows;
+    ? sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize)
+    : sortedRows;
   const sliceIds = useMemo(() => slice.map(rowKey), [slice, rowKey]);
 
   const primaryCol = columns.find((c) => c.key !== "actions") ?? columns[0];
@@ -231,6 +351,16 @@ export function DataTable<T>({
   const metaCols = columns.filter(
     (c) => c.key !== primaryCol?.key && c.key !== "actions" && !c.mobileHidden,
   );
+
+  const toggleColumnSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+    if (pagingEnabled && page !== 1) onPageChange?.(1);
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -250,7 +380,7 @@ export function DataTable<T>({
     onReorder(arrayMove(ids, oldIndex, newIndex));
   };
 
-  if (rows.length === 0) {
+  if (sortedRows.length === 0) {
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
@@ -328,11 +458,38 @@ export function DataTable<T>({
                   <span className="sr-only">Reorder</span>
                 </TableHead>
               ) : null}
-              {columns.map((col) => (
-                <TableHead key={col.key} className={col.className}>
-                  {col.header}
-                </TableHead>
-              ))}
+              {columns.map((col) => {
+                const canSort = columnIsSortable(col);
+                const active = sortKey === col.key;
+                return (
+                  <TableHead key={col.key} className={col.className}>
+                    {canSort ? (
+                      <button
+                        type="button"
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md text-left transition-colors hover:text-foreground",
+                          active ? "text-foreground" : "text-muted-foreground",
+                        )}
+                        onClick={() => toggleColumnSort(col.key)}
+                        aria-label={`Sort by ${col.header}`}
+                      >
+                        <span>{col.header}</span>
+                        {active ? (
+                          sortDir === "asc" ? (
+                            <ArrowUp className="size-3.5 shrink-0 text-primary" />
+                          ) : (
+                            <ArrowDown className="size-3.5 shrink-0 text-primary" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="size-3.5 shrink-0 opacity-50" />
+                        )}
+                      </button>
+                    ) : (
+                      col.header
+                    )}
+                  </TableHead>
+                );
+              })}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -404,10 +561,10 @@ export function DataTable<T>({
         lists
       )}
 
-      {pagingEnabled && rows.length > pageSize && (
+      {pagingEnabled ? (
         <div className="flex w-full flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span>
-            Page {safePage} of {totalPages} · {rows.length} total
+            Page {safePage} of {totalPages} · {sortedRows.length} total
           </span>
           <div className="flex gap-2">
             <Button
@@ -430,7 +587,7 @@ export function DataTable<T>({
             </Button>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

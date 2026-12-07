@@ -268,6 +268,7 @@ function investor(
     investmentHorizon: input.investmentHorizon ?? "5–7 years",
     riskAppetite: input.riskAppetite ?? "balanced",
     onboardingStatus: input.onboardingStatus ?? "complete",
+    investorType: input.investorType ?? "existing",
     ...input,
   };
 }

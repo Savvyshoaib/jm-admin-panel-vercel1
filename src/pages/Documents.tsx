@@ -57,17 +57,49 @@ export function DocumentsPage() {
 
   const columns: Column<DocumentAsset>[] = [
     { key: "name", header: "File", cell: (r) => r.name },
-    { key: "cat", header: "Category", cell: (r) => r.category },
+    {
+      key: "cat",
+      header: "Category",
+      sortValue: (r) => r.category,
+      cell: (r) => r.category,
+    },
     {
       key: "investor",
       header: "Investor",
+      sortValue: (r) =>
+        investors.find((i) => i.id === r.investorId)?.name ?? "",
       cell: (r) => investors.find((i) => i.id === r.investorId)?.name ?? "—",
     },
-    { key: "vis", header: "Visibility", cell: (r) => <StatusBadge value={r.visibility} /> },
-    { key: "up", header: "Uploaded", cell: (r) => formatDate(r.uploadedAt) },
-    { key: "exp", header: "Expiry", cell: (r) => formatDate(r.expiryDate) },
-    { key: "ver", header: "Version", cell: (r) => `v${r.version}` },
-    { key: "dl", header: "Downloads", cell: (r) => r.downloadCount },
+    {
+      key: "vis",
+      header: "Visibility",
+      sortValue: (r) => r.visibility,
+      cell: (r) => <StatusBadge value={r.visibility} />,
+    },
+    {
+      key: "up",
+      header: "Uploaded",
+      sortValue: (r) => (r.uploadedAt ? Date.parse(r.uploadedAt) : null),
+      cell: (r) => formatDate(r.uploadedAt),
+    },
+    {
+      key: "exp",
+      header: "Expiry",
+      sortValue: (r) => (r.expiryDate ? Date.parse(r.expiryDate) : null),
+      cell: (r) => formatDate(r.expiryDate),
+    },
+    {
+      key: "ver",
+      header: "Version",
+      sortValue: (r) => r.version,
+      cell: (r) => `v${r.version}`,
+    },
+    {
+      key: "dl",
+      header: "Downloads",
+      sortValue: (r) => r.downloadCount,
+      cell: (r) => r.downloadCount,
+    },
   ];
 
   if (loading) return <LoadingBlock variant="table" />;
@@ -177,7 +209,13 @@ export function DocumentsPage() {
         </div>
       )}
 
-      <DataTable columns={columns} rows={filteredDocs} rowKey={(r) => r.id} />
+      <DataTable
+        columns={columns}
+        rows={filteredDocs}
+        rowKey={(r) => r.id}
+        defaultSortKey="up"
+        defaultSortDir="desc"
+      />
     </div>
   );
 }

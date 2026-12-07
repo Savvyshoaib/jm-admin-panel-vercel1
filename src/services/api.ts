@@ -48,6 +48,7 @@ import {
   type PropertyWriteInput,
 } from "@/services/propertiesApi";
 import {
+  deleteUserRequest,
   fetchAgents,
   fetchUsers,
   inviteUserRequest,
@@ -145,6 +146,7 @@ import {
   mockGetInsightPreset,
   mockGetSettings,
   mockGetUkhpiLog,
+  mockDeleteUser,
   mockInviteUser,
   mockListUkhpiLogs,
   mockResendUserInvite,
@@ -266,6 +268,12 @@ export async function resendUserInvite(userId: string): Promise<string> {
   return message;
 }
 
+export async function deleteUser(userId: string): Promise<string> {
+  if (USE_MOCK_DATA) return mockDeleteUser(userId);
+  const { message } = await deleteUserRequest(userId);
+  return message;
+}
+
 export async function listInvestors(_opts?: {
   role?: Role;
   userId?: string;
@@ -327,6 +335,7 @@ export async function createInvestor(input: {
   residencyStatus?: Investor["residencyStatus"];
   assignedAgentId?: string | null;
   accountStatus?: Investor["accountStatus"];
+  investorType?: Investor["investorType"];
   invitationStatus?: Investor["invitationStatus"];
   intentLevel?: Investor["intentLevel"];
   investmentHorizon?: string;

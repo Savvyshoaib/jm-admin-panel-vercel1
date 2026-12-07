@@ -316,6 +316,7 @@ export function InvestorsPage() {
             { header: "Residency", width: 14, align: "center" },
             { header: "Agent", width: 18 },
             { header: "Account", width: 12, align: "center" },
+            { header: "Type", width: 12, align: "center" },
             { header: "Invitation", width: 12, align: "center" },
             { header: "Properties", width: 12, align: "center" },
             { header: "Last active", width: 14 },
@@ -338,6 +339,10 @@ export function InvestorsPage() {
             },
             {
               value: titleCase(inv.accountStatus || ""),
+              hint: "status",
+            },
+            {
+              value: titleCase(inv.investorType ?? "new"),
               hint: "status",
             },
             {
@@ -369,36 +374,54 @@ export function InvestorsPage() {
     {
       key: "residency",
       header: "Residency",
+      sortValue: (r) => r.residencyStatus,
       cell: (r) => <StatusBadge value={r.residencyStatus} />,
       mobileHidden: true,
     },
     {
       key: "agent",
       header: "Agent",
+      sortValue: (r) =>
+        agents.find((a) => a.id === r.assignedAgentId)?.name ?? "",
       cell: (r) => agents.find((a) => a.id === r.assignedAgentId)?.name ?? "—",
       mobileHidden: true,
     },
-    { key: "account", header: "Account", cell: (r) => <StatusBadge value={r.accountStatus} /> },
+    {
+      key: "account",
+      header: "Account",
+      sortValue: (r) => r.accountStatus,
+      cell: (r) => <StatusBadge value={r.accountStatus} />,
+    },
+    {
+      key: "investorType",
+      header: "Type",
+      cell: (r) => <StatusBadge value={r.investorType ?? "new"} />,
+      mobileHidden: true,
+    },
     {
       key: "invite",
       header: "Invitation",
+      sortValue: (r) => r.invitationStatus ?? "none",
       cell: (r) => <StatusBadge value={r.invitationStatus ?? "none"} />,
     },
     {
       key: "owned",
       header: "Properties",
+      sortValue: (r) => r.ownedPropertyCount,
       cell: (r) => r.ownedPropertyCount,
       className: "tabular-nums",
     },
     {
       key: "active",
       header: "Last active",
+      sortValue: (r) => (r.lastActiveAt ? Date.parse(r.lastActiveAt) : null),
       cell: (r) => formatDate(r.lastActiveAt),
       mobileHidden: true,
     },
     {
       key: "added",
       header: "Date added",
+      sortValue: (r) => (r.createdAt ? Date.parse(r.createdAt) : null),
       cell: (r) => formatDate(r.createdAt),
       mobileHidden: true,
     },
@@ -587,6 +610,8 @@ export function InvestorsPage() {
         page={page}
         onPageChange={setPage}
         pageSize={8}
+        defaultSortKey="added"
+        defaultSortDir="desc"
       />
 
       <Sheet

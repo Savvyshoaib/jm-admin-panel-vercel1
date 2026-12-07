@@ -122,6 +122,19 @@ export function ContentPage() {
       key: "property",
       header: "Property",
       mobileHidden: true,
+      sortValue: (r) => {
+        if (!r.propertyId) return "";
+        const match = propertiesState.items.find(
+          (p) => String(p.id) === String(r.propertyId),
+        );
+        return (
+          match?.name ||
+          match?.reference ||
+          property?.name ||
+          property?.reference ||
+          String(r.propertyId)
+        );
+      },
       cell: (r) => {
         if (!r.propertyId) return "—";
         const match = propertiesState.items.find(
@@ -150,6 +163,7 @@ export function ContentPage() {
     {
       key: "updated",
       header: "Updated",
+      sortValue: (r) => (r.updatedAt ? Date.parse(r.updatedAt) : null),
       cell: (r) => formatDateTime(r.updatedAt),
       mobileHidden: true,
     },
@@ -157,6 +171,7 @@ export function ContentPage() {
       key: "preview",
       header: "Preview",
       className: "w-[1%] whitespace-nowrap",
+      sortable: false,
       cell: (r) =>
         r.id ? (
           <Button
@@ -311,6 +326,8 @@ export function ContentPage() {
         onRowClick={(r) => openEditor(r)}
         emptyTitle="No content yet"
         emptyDescription="Add a content block for this property."
+        defaultSortKey="updated"
+        defaultSortDir="desc"
       />
 
       <ConfirmDialog

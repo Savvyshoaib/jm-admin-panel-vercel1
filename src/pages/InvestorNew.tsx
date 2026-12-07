@@ -46,6 +46,7 @@ const createInvestorSchema = z.object({
   residencyStatus: z.enum(["uk_resident", "non_uk_resident", "unknown"]),
   assignedAgentId: z.string(),
   accountStatus: z.enum(["active", "inactive", "pending"]),
+  investorType: z.enum(["new", "existing"]),
   invitationStatus: z.enum([
     "none",
     "created",
@@ -96,6 +97,7 @@ export function InvestorNewPage() {
       residencyStatus: "uk_resident",
       assignedAgentId: "none",
       accountStatus: "pending",
+      investorType: "new",
       invitationStatus: "none",
       propertiesOwned: 0,
       buyingPower: 0,
@@ -137,6 +139,7 @@ export function InvestorNewPage() {
         assignedAgentId:
           values.assignedAgentId === "none" ? null : values.assignedAgentId,
         accountStatus: values.accountStatus,
+        investorType: values.investorType,
         invitationStatus:
           values.invitationStatus === "none" ? null : values.invitationStatus,
         propertiesOwned: values.propertiesOwned,
@@ -327,6 +330,32 @@ export function InvestorNewPage() {
               )}
             />
             <FieldError message={errors.accountStatus?.message} />
+          </div>
+          <div className="space-y-2">
+            <Label>Investor type</Label>
+            <Controller
+              control={form.control}
+              name="investorType"
+              render={({ field }) => (
+                <Select
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  disabled={isSubmitting}
+                >
+                  <SelectTrigger
+                    className="w-full"
+                    aria-invalid={!!errors.investorType}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="new">New</SelectItem>
+                    <SelectItem value="existing">Existing</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            <FieldError message={errors.investorType?.message} />
           </div>
           <div className="space-y-2">
             <Label>Invitation status</Label>

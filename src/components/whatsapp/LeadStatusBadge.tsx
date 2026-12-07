@@ -2,6 +2,7 @@ import {
   CircleCheck,
   Clock,
   HandHelping,
+  Link2,
   MessageCircle,
   Sparkles,
   UserMinus,
@@ -26,6 +27,19 @@ const leadTone: Record<
   Contacted: {
     className: "border-primary/25 bg-primary/5 text-primary",
     icon: MessageCircle,
+  },
+  "Link Sent": {
+    className: "border-primary/40 bg-primary/10 text-primary font-medium",
+    icon: Link2,
+  },
+  "Awaiting Booking": {
+    className: "border-border bg-foreground/10 text-foreground font-medium",
+    icon: Clock,
+  },
+  "Verified Booked": {
+    className:
+      "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold",
+    icon: CircleCheck,
   },
   "Active Conversation": {
     className: "border-border bg-foreground/10 text-foreground font-medium",

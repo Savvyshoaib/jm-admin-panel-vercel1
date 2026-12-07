@@ -121,4 +121,9 @@ export const endpoints = {
     logs: "/admin/ukhpi/logs",
     log: (id: string | number) => `/admin/ukhpi/logs/${id}`,
   },
+  dataExports: {
+    list: "/admin/data-exports",
+    import: "/admin/data-exports/import",
+    one: (id: string | number) => `/admin/data-exports/${id}`,
+  },
 } as const;

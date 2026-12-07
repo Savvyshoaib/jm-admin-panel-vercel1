@@ -1,15 +1,26 @@
+import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import {
-  CalendarDays,
+  AlertTriangle,
   CheckCircle2,
   HandHelping,
+  Link2,
   MessageCircle,
   Percent,
   Sparkles,
   UserPlus,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DemoDataBadge } from "@/components/whatsapp/DemoDataBadge";
 import { InteraktPill } from "@/components/whatsapp/InteraktPill";
 import { LeadStatusBadge } from "@/components/whatsapp/LeadStatusBadge";
 import { MetricCard } from "@/components/whatsapp/MetricCard";
@@ -32,6 +43,9 @@ import {
   recentActivity,
   upcomingWebinars,
   whatsappActivitySeries,
+  whatsappLeads,
+  workerExceptions,
+  type MetricCardState,
 } from "@/data/whatsappWorkerMock";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -40,13 +54,13 @@ const metricIcons = {
   total: Users,
   new: UserPlus,
   contacted: MessageCircle,
+  link_sent: Link2,
+  verified_booked: CheckCircle2,
   active: MessageCircle,
   response: Percent,
-  no_response: Percent,
   high_intent: Sparkles,
   handoffs: HandHelping,
-  bookings: CheckCircle2,
-  webinars: CalendarDays,
+  exceptions: AlertTriangle,
 } as const;
 
 function greeting(): string {
@@ -67,7 +81,40 @@ function todayLabel(): string {
 export function WhatsAppOverviewPage() {
   const attention = leadsNeedingAttention();
   const webinars = upcomingWebinars().slice(0, 10);
-  const bestNext = getLeadById("lead-priya");
+  const [skippedIds, setSkippedIds] = useState<string[]>([]);
+  const [kpiDemoState, setKpiDemoState] = useState<MetricCardState>("ready");
+
+  const highIntentCount = whatsappLeads.filter(
+    (l) => l.status === "High Intent" || l.status === "Link Sent",
+  ).length;
+  const handoffCount = whatsappLeads.filter(
+    (l) => l.status === "Human Handoff" || l.handoffState === "pending",
+  ).length;
+  const activeCount = whatsappLeads.filter(
+    (l) => l.status === "Active Conversation",
+  ).length;
+  const linkSentCount = whatsappLeads.filter(
+    (l) =>
+      l.status === "Link Sent" ||
+      l.bookingState === "link_sent" ||
+      l.bookingState === "awaiting",
+  ).length;
+  const verifiedCount = whatsappLeads.filter(
+    (l) =>
+      l.status === "Verified Booked" || l.bookingState === "verified",
+  ).length;
+
+  const bestNext = useMemo(() => {
+    const pool = ["lead-priya", "lead-maya", "lead-omar", "lead-elena"].filter(
+      (id) => !skippedIds.includes(id),
+    );
+    for (const id of pool) {
+      const lead = getLeadById(id);
+      if (lead) return lead;
+    }
+    return attention.find((l) => !skippedIds.includes(l.id)) ?? null;
+  }, [skippedIds, attention]);
+
   const relevantLeadCount = new Set(
     webinars.flatMap((w) => w.relevantLeadIds),
   ).size;
@@ -79,28 +126,72 @@ export function WhatsAppOverviewPage() {
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-medium text-foreground">{WORKER_NAME}</p>
             <InteraktPill connected={INTERAKT_CONNECTED} />
+            <DemoDataBadge />
           </div>
           <p className="text-xs text-muted-foreground">{todayLabel()}</p>
           <h1 className="font-serif text-3xl font-medium tracking-tight">
             {greeting()}
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            {attention.length} leads need attention ·{" "}
-            {overviewMetrics.find((m) => m.key === "high_intent")?.value} high
-            intent · {overviewMetrics.find((m) => m.key === "handoffs")?.value}{" "}
-            handoffs · {webinars.length} upcoming webinars.
+            {attention.length} leads need attention · {highIntentCount} high
+            intent / link sent · {handoffCount} handoffs · {verifiedCount}{" "}
+            verified booked · {workerExceptions.length} routing exceptions.
           </p>
         </div>
-        <div className="rounded-xl bg-white/4 px-3 py-2 text-sm ring-1 ring-white/8">
-          <p className="font-medium">{WORKER_NAME}</p>
-          <p className="text-xs text-muted-foreground">
-            {overviewMetrics[0]?.value} leads · Joseph Mews
-          </p>
+        <div className="flex flex-col items-stretch gap-2 sm:items-end">
+          <div className="rounded-xl bg-white/4 px-3 py-2 text-sm ring-1 ring-white/8">
+            <p className="font-medium">{WORKER_NAME}</p>
+            <p className="text-xs text-muted-foreground">
+              {whatsappLeads.length} leads · Joseph Mews
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+              KPI demo state
+            </span>
+            <Select
+              value={kpiDemoState}
+              onValueChange={(v) => setKpiDemoState(v as MetricCardState)}
+            >
+              <SelectTrigger className="h-8 w-[140px] rounded-xl text-xs" aria-label="KPI state">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ready">Ready</SelectItem>
+                <SelectItem value="loading">Loading</SelectItem>
+                <SelectItem value="empty">Empty</SelectItem>
+                <SelectItem value="error">Error</SelectItem>
+                <SelectItem value="unavailable">Unavailable</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
       <section aria-label="Agent performance" className="space-y-3">
-        <p className="label-eyebrow">Insights · Agent performance</p>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="label-eyebrow">Insights · Agent performance</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Contacted ≠ link sent ≠ verified booked. Upload and Knowledge CTAs
+              stay inside JM Admin — no separate Studio.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" className="rounded-xl" asChild>
+              <Link href="/whatsapp/data">Upload leads</Link>
+            </Button>
+            <Button variant="outline" size="sm" className="rounded-xl" asChild>
+              <Link href="/whatsapp/knowledge">Knowledge base</Link>
+            </Button>
+            <Button variant="outline" size="sm" className="rounded-xl" asChild>
+              <Link href="/whatsapp/exceptions">Exceptions</Link>
+            </Button>
+            <Button size="sm" className="rounded-xl" asChild>
+              <Link href="/whatsapp/leads">Open lead pool</Link>
+            </Button>
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {overviewMetrics.map((m) => {
             const Icon = metricIcons[m.key as keyof typeof metricIcons];
@@ -112,11 +203,16 @@ export function WhatsAppOverviewPage() {
                 hint={m.hint}
                 tone={m.tone}
                 icon={Icon}
-                spark={metricSparks[m.key]}
+                spark={kpiDemoState === "ready" ? metricSparks[m.key] : undefined}
+                state={kpiDemoState}
               />
             );
           })}
         </div>
+        <p className="text-[11px] text-muted-foreground sm:hidden">
+          Tip: use KPI demo state to review loading / empty / error /
+          unavailable cards on mobile.
+        </p>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -130,20 +226,35 @@ export function WhatsAppOverviewPage() {
               <span className="font-medium text-foreground">
                 {attention.length}
               </span>{" "}
-              leads need a human decision. High intent and handoffs first.
+              leads need a human decision. Link sent and verified booked stay
+              distinct from contacted.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" className="rounded-xl" asChild>
               <Link href="/whatsapp/leads?filter=high_intent">
-                3 High intent
+                {highIntentCount} High intent / link
               </Link>
             </Button>
             <Button variant="outline" size="sm" className="rounded-xl" asChild>
-              <Link href="/whatsapp/leads?filter=handoff">1 Handoffs</Link>
+              <Link href="/whatsapp/leads?filter=handoff">
+                {handoffCount} Handoffs
+              </Link>
             </Button>
             <Button variant="outline" size="sm" className="rounded-xl" asChild>
-              <Link href="/whatsapp/leads?filter=active">1 Active chats</Link>
+              <Link href="/whatsapp/leads?filter=active">
+                {activeCount} Active chats
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" className="rounded-xl" asChild>
+              <Link href="/whatsapp/leads?filter=link_sent">
+                {linkSentCount} Link / awaiting
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" className="rounded-xl" asChild>
+              <Link href="/whatsapp/exceptions">
+                {workerExceptions.length} Exceptions
+              </Link>
             </Button>
           </div>
         </section>
@@ -155,34 +266,58 @@ export function WhatsAppOverviewPage() {
           <p className="label-eyebrow">Today&apos;s best next move</p>
           {bestNext ? (
             <>
-              <h2 className="font-serif text-xl font-medium">{bestNext.name}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-serif text-xl font-medium">{bestNext.name}</h2>
+                <LeadStatusBadge status={bestNext.status} />
+              </div>
               <p className="text-sm text-muted-foreground">
                 {bestNext.conversationSummary}
               </p>
               <p className="text-xs text-muted-foreground">
-                {bestNext.assignedRep} · {bestNext.status} ·{" "}
+                {bestNext.ownerName ?? "No owner"} · Booking:{" "}
+                {bestNext.bookingState.replace("_", " ")} ·{" "}
                 {bestNext.interest} interest
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button size="sm" className="rounded-xl" asChild>
                   <Link href={`/whatsapp/leads/${bestNext.id}`}>Open profile</Link>
                 </Button>
-                <Button size="sm" variant="outline" className="rounded-xl">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl"
+                  onClick={() => {
+                    toast.success(`Accepted next move for ${bestNext.name} (demo).`);
+                    setSkippedIds((ids) => [...ids, bestNext.id]);
+                  }}
+                >
                   Accept
                 </Button>
-                <Button size="sm" variant="ghost" className="rounded-xl">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="rounded-xl"
+                  onClick={() => {
+                    toast.message(`Skipped ${bestNext.name}`);
+                    setSkippedIds((ids) => [...ids, bestNext.id]);
+                  }}
+                >
                   Skip
                 </Button>
               </div>
             </>
-          ) : null}
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No queued next moves. Open the lead pool or exception queue.
+            </p>
+          )}
         </section>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
         <ChartCard
           title="Lead engagement"
-          subtitle="71% response rate · 7 contacted"
+          subtitle="Contacted vs responses — not bookings"
         >
           <DualSeriesChart
             data={engagementSeries.map((d) => ({
@@ -198,7 +333,7 @@ export function WhatsAppOverviewPage() {
 
         <ChartCard
           title="Pipeline by status"
-          subtitle={`${pipelineByStatus.reduce((s, r) => s + r.count, 0)} in pipeline`}
+          subtitle={`${pipelineByStatus.reduce((s, r) => s + r.count, 0)} in pipeline · includes link / booked`}
         >
           <HorizontalStatusChart
             data={pipelineByStatus.map((r) => ({
@@ -210,7 +345,7 @@ export function WhatsAppOverviewPage() {
 
         <ChartCard
           title="WhatsApp activity"
-          subtitle="42 responses · 16 high intent · 7d"
+          subtitle="Responses · high intent · 7d"
         >
           <DualSeriesChart
             data={whatsappActivitySeries.map((d) => ({
@@ -226,7 +361,7 @@ export function WhatsAppOverviewPage() {
 
         <ChartCard
           title="Market interest"
-          subtitle="48% lean UK · 88 leads"
+          subtitle="Share of stated market focus"
         >
           <MarketShareChart data={marketInterest} />
         </ChartCard>
@@ -316,8 +451,8 @@ export function WhatsAppOverviewPage() {
               Leads that need attention
             </h2>
             <p className="text-sm text-muted-foreground">
-              Human handoff and high intent — status, rep, and conversation
-              summary.
+              Handoff, link sent, awaiting booking, and high intent — not a CRM
+              builder.
             </p>
           </div>
           <Button variant="outline" size="sm" className="rounded-xl" asChild>
@@ -340,6 +475,9 @@ export function WhatsAppOverviewPage() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {lead.assignedRep}
+                  {lead.bookingState !== "none"
+                    ? ` · Booking: ${lead.bookingState.replace(/_/g, " ")}`
+                    : ""}
                 </p>
               </Link>
             </li>

@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { UploadProgressProvider } from "@/contexts/UploadProgressContext";
 import { WorkspaceModeProvider } from "@/contexts/WorkspaceModeContext";
 import { store } from "@/store";
 import { useAppDispatch } from "@/store/hooks";
@@ -17,6 +18,7 @@ import { AcceptInviteResetPasswordPage } from "@/pages/AcceptInviteResetPassword
 import { InvestorInviteResetPasswordPage } from "@/pages/InvestorInviteResetPassword";
 import { DashboardPage } from "@/pages/Dashboard";
 import { InvestorsPage } from "@/pages/Investors";
+import { ExcelUploadPage } from "@/pages/ExcelUpload";
 import { InvestorDetailPage } from "@/pages/InvestorDetail";
 import { InviteInvestorPage } from "@/pages/InviteInvestor";
 import { InvestorNewPage } from "@/pages/InvestorNew";
@@ -49,6 +51,8 @@ import {
   WhatsAppWebinarNewPage,
 } from "@/pages/whatsapp/WebinarDetail";
 import { WhatsAppDataPage } from "@/pages/whatsapp/Data";
+import { WhatsAppKnowledgeBasePage } from "@/pages/whatsapp/KnowledgeBase";
+import { WhatsAppExceptionsPage } from "@/pages/whatsapp/Exceptions";
 import { MailInboxPage } from "@/pages/mail/Inbox";
 import { MailTemplatesPage } from "@/pages/mail/Templates";
 import { MailCampaignsPage } from "@/pages/mail/Campaigns";
@@ -98,6 +102,11 @@ function Routes() {
       <Route path="/investors">
         <Protected>
           <InvestorsPage />
+        </Protected>
+      </Route>
+      <Route path="/data-upload">
+        <Protected>
+          <ExcelUploadPage />
         </Protected>
       </Route>
       <Route path="/investors/invite">
@@ -306,6 +315,16 @@ function Routes() {
           <WhatsAppDataPage />
         </Protected>
       </Route>
+      <Route path="/whatsapp/knowledge">
+        <Protected>
+          <WhatsAppKnowledgeBasePage />
+        </Protected>
+      </Route>
+      <Route path="/whatsapp/exceptions">
+        <Protected>
+          <WhatsAppExceptionsPage />
+        </Protected>
+      </Route>
       <Route>
         <Redirect to="/" />
       </Route>
@@ -320,10 +339,12 @@ export default function App() {
       <ThemeProvider>
         <AuthProvider>
           <WorkspaceModeProvider>
-            <TooltipProvider>
-              <Routes />
-              <Toaster richColors position="top-right" />
-            </TooltipProvider>
+            <UploadProgressProvider>
+              <TooltipProvider>
+                <Routes />
+                <Toaster richColors position="top-right" />
+              </TooltipProvider>
+            </UploadProgressProvider>
           </WorkspaceModeProvider>
         </AuthProvider>
       </ThemeProvider>

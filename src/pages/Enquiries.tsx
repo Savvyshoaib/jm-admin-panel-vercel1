@@ -294,6 +294,7 @@ export function EnquiriesPage() {
       key: "investor",
       header: "Investor",
       className: "max-w-[8.5rem]",
+      sortValue: (r) => r.investorName,
       cell: (r) => <TruncateTip text={r.investorName} className="font-medium" />,
     },
     {
@@ -312,6 +313,8 @@ export function EnquiriesPage() {
       key: "preferredTime",
       header: "Preferred",
       className: "max-w-[7.5rem]",
+      sortValue: (r) =>
+        r.date ? Date.parse(`${r.date}T${r.time || "00:00"}`) : null,
       cell: (r) => <TruncateTip text={preferredTime(r)} />,
       mobileHidden: true,
     },
@@ -319,6 +322,7 @@ export function EnquiriesPage() {
       key: "submitted",
       header: "Submitted",
       className: "max-w-[7.5rem]",
+      sortValue: (r) => (r.submittedAt ? Date.parse(r.submittedAt) : null),
       cell: (r) => <TruncateTip text={formatDateTime(r.submittedAt)} />,
       mobileHidden: true,
     },
@@ -338,6 +342,7 @@ export function EnquiriesPage() {
       key: "latest",
       header: "Latest",
       className: "max-w-[8rem]",
+      sortValue: (r) => r.latestAction || "",
       cell: (r) => <TruncateTip text={r.latestAction || "—"} />,
       mobileHidden: true,
     },
@@ -345,6 +350,7 @@ export function EnquiriesPage() {
       key: "update",
       header: "Update",
       className: "w-[8.5rem]",
+      sortable: false,
       cell: (r) =>
         canMutate("enquiries") ? (
           <div onClick={(e) => e.stopPropagation()}>
@@ -550,6 +556,8 @@ export function EnquiriesPage() {
         onPageChange={setPage}
         emptyTitle="No enquiries"
         emptyDescription="New investor interest will appear here."
+        defaultSortKey="submitted"
+        defaultSortDir="desc"
       />
 
       <Sheet

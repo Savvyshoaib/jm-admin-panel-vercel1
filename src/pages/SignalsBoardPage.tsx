@@ -280,12 +280,19 @@ export function SignalsBoardPage() {
     {
       key: "investor",
       header: "Investor",
+      sortValue: (r) => investorName(r),
       cell: (r) => investorName(r),
     },
-    { key: "type", header: "Signal", cell: (r) => r.signalType },
+    {
+      key: "type",
+      header: "Signal",
+      sortValue: (r) => r.signalType,
+      cell: (r) => r.signalType,
+    },
     {
       key: "evidence",
       header: "Evidence",
+      sortValue: (r) => r.triggeringActivity || "",
       cell: (r) => r.triggeringActivity || "—",
     },
     {
@@ -296,16 +303,19 @@ export function SignalsBoardPage() {
     {
       key: "agent",
       header: "Agent",
+      sortValue: (r) => assigneeNameFor(r) || "",
       cell: (r) => assigneeNameFor(r) || "—",
     },
     {
       key: "strength",
       header: "Strength",
+      sortValue: (r) => r.intentLevel,
       cell: (r) => <StatusBadge value={r.intentLevel} />,
     },
     {
       key: "date",
       header: "Generated",
+      sortValue: (r) => (r.generatedAt ? Date.parse(r.generatedAt) : null),
       cell: (r) => formatDateTime(r.generatedAt),
     },
   ];
@@ -447,6 +457,8 @@ export function SignalsBoardPage() {
                 setSelectedId(r.id);
                 setSheetOpen(true);
               }}
+              defaultSortKey="date"
+              defaultSortDir="desc"
             />
           </TabsContent>
         </Tabs>

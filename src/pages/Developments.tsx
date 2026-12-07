@@ -347,14 +347,45 @@ export function DevelopmentsPage() {
 
   const columns: Column<Development>[] = [
     { key: "name", header: "Development", cell: (r) => <span className="font-medium">{r.name}</span> },
-    { key: "ref", header: "Reference", cell: (r) => <span className="font-mono text-xs">{r.reference}</span> },
+    {
+      key: "ref",
+      header: "Reference",
+      sortValue: (r) => r.reference,
+      cell: (r) => <span className="font-mono text-xs">{r.reference}</span>,
+    },
     { key: "developer", header: "Developer", cell: (r) => r.developer || "—" },
-    { key: "city", header: "City", cell: (r) => `${r.city}, ${r.region}` },
-    { key: "price", header: "From", cell: (r) => formatCurrency(r.startingPrice), className: "tabular-nums" },
-    { key: "yield", header: "Yield", cell: (r) => formatPercent(r.expectedRentalYield) },
+    {
+      key: "city",
+      header: "City",
+      sortValue: (r) => `${r.city}, ${r.region}`,
+      cell: (r) => `${r.city}, ${r.region}`,
+    },
+    {
+      key: "price",
+      header: "From",
+      sortValue: (r) => r.startingPrice,
+      cell: (r) => formatCurrency(r.startingPrice),
+      className: "tabular-nums",
+    },
+    {
+      key: "yield",
+      header: "Yield",
+      sortValue: (r) => r.expectedRentalYield,
+      cell: (r) => formatPercent(r.expectedRentalYield),
+    },
     { key: "status", header: "Status", cell: (r) => <StatusBadge value={r.status} /> },
-    { key: "explore", header: "Explore", cell: (r) => (r.visibleInExplore ? "Visible" : "Hidden") },
-    { key: "units", header: "Availability", cell: (r) => `${r.availableUnits}/${r.totalUnits}` },
+    {
+      key: "explore",
+      header: "Explore",
+      sortValue: (r) => (r.visibleInExplore ? 1 : 0),
+      cell: (r) => (r.visibleInExplore ? "Visible" : "Hidden"),
+    },
+    {
+      key: "units",
+      header: "Availability",
+      sortValue: (r) => r.availableUnits,
+      cell: (r) => `${r.availableUnits}/${r.totalUnits}`,
+    },
   ];
 
   if (developmentsState.status === "loading" && rows.length === 0) {

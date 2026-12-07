@@ -7,6 +7,7 @@ import { SearchableMultiSelect } from "@/components/admin/SearchableMultiSelect"
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { LoadingBlock } from "@/components/admin/LoadingBlock";
+import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { FormSection } from "@/components/admin/FormSection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,12 +39,19 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ApiError } from "@/lib/apiClient";
 import { formatDate, formatDateTime, titleCase } from "@/lib/format";
 import type { InternalUser, InvitationStatus, Role } from "@/models";
-import { inviteUser, resendUserInvite, updateUser } from "@/services/api";
+import {
+  deleteUser,
+  inviteUser,
+  resendUserInvite,
+  updateUser,
+} from "@/services/api";
 import { roleLabel } from "@/permissions/can";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { invalidateAgents } from "@/store/slices/agentsSlice";
 import {
   ensureUsers,
   invalidateUsers,
+  removeUserLocal,
   upsertUser,
 } from "@/store/slices/usersSlice";
 import { isThunkConditionError } from "@/store/thunkUtils";
@@ -111,8 +119,9 @@ function hasContactFields(role: Role): boolean {
 }
 
 export function UsersPage() {
-  const { can } = useAuth();
+  const { can, user: authUser } = useAuth();
   const canManage = can("manage_roles", "users");
+  const currentUserId = authUser?.id != null ? String(authUser.id) : "";
   const dispatch = useAppDispatch();
   const usersState = useAppSelector((s) => s.users);
   const [name, setName] = useState("");
@@ -146,6 +155,8 @@ export function UsersPage() {
     Record<string, number>
   >({});
   const [, setResendTick] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState<InternalUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!canManage) return;
@@ -211,7 +222,7 @@ export function UsersPage() {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
-    return rows.filter((u) => {
+    const matched = rows.filter((u) => {
       if (
         q &&
         !u.name.toLowerCase().includes(q) &&
@@ -249,6 +260,8 @@ export function UsersPage() {
 
       return true;
     });
+
+    return matched;
   }, [rows, search, appliedFilters]);
 
   const openFilters = () => {
@@ -412,6 +425,8 @@ export function UsersPage() {
     {
       key: "name",
       header: "Name",
+      sortable: true,
+      sortValue: (r) => r.name,
       cell: (r) => (
         <div className="min-w-0">
           <p className="font-medium">{r.name}</p>
@@ -419,24 +434,50 @@ export function UsersPage() {
         </div>
       ),
     },
-    { key: "email", header: "Email", cell: (r) => r.email, mobileHidden: true },
-    { key: "role", header: "Role", cell: (r) => roleLabel(r.role) },
-    { key: "status", header: "Status", cell: (r) => <StatusBadge value={r.status} /> },
+    {
+      key: "email",
+      header: "Email",
+      sortable: true,
+      sortValue: (r) => r.email,
+      cell: (r) => r.email,
+      mobileHidden: true,
+    },
+    {
+      key: "role",
+      header: "Role",
+      sortable: true,
+      sortValue: (r) => roleLabel(r.role),
+      cell: (r) => roleLabel(r.role),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortable: true,
+      sortValue: (r) => r.status,
+      cell: (r) => <StatusBadge value={r.status} />,
+    },
     {
       key: "assigned",
       header: "Assigned investors",
+      sortable: true,
+      sortValue: (r) => r.assignedInvestorIds.length,
       cell: (r) => r.assignedInvestorIds.length,
       mobileHidden: true,
     },
     {
       key: "login",
       header: "Last login",
+      sortable: true,
+      sortValue: (r) =>
+        r.lastLoginAt ? Date.parse(r.lastLoginAt) : null,
       cell: (r) => formatDateTime(r.lastLoginAt),
       mobileHidden: true,
     },
     {
       key: "invite",
       header: "Invitation",
+      sortable: true,
+      sortValue: (r) => r.invitationStatus ?? "",
       cell: (r) =>
         r.invitationStatus ? (
           <StatusBadge value={r.invitationStatus} />
@@ -447,6 +488,8 @@ export function UsersPage() {
     {
       key: "created",
       header: "Created",
+      sortable: true,
+      sortValue: (r) => (r.createdAt ? Date.parse(r.createdAt) : null),
       cell: (r) => (
         <>
           <span className="md:hidden">{formatDate(r.createdAt)}</span>
@@ -461,6 +504,7 @@ export function UsersPage() {
         const cooldown = resendCooldownSeconds(r.id);
         const resendBusy = resendingId === r.id;
         const resendDisabled = resendBusy || cooldown > 0;
+        const isSelf = currentUserId !== "" && String(r.id) === currentUserId;
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -513,6 +557,15 @@ export function UsersPage() {
               >
                 {r.status === "active" ? "Deactivate" : "Activate"}
               </DropdownMenuItem>
+              {!isSelf ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={deleting && deleteTarget?.id === r.id}
+                  onClick={() => setDeleteTarget(r)}
+                >
+                  Delete
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         );
@@ -733,6 +786,8 @@ export function UsersPage() {
           page={page}
           onPageChange={setPage}
           pageSize={10}
+          defaultSortKey="created"
+          defaultSortDir="desc"
         />
       </div>
 
@@ -1002,6 +1057,54 @@ export function UsersPage() {
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      <ConfirmDialog
+        open={deleteTarget != null}
+        onOpenChange={(open) => {
+          if (deleting) return;
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete user?"
+        description={
+          deleteTarget
+            ? `“${deleteTarget.name}” (${deleteTarget.email}) will be permanently deleted. This cannot be undone.`
+            : "This user will be permanently deleted."
+        }
+        confirmLabel={deleting ? "Deleting…" : "Delete"}
+        destructive
+        loading={deleting}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          if (
+            currentUserId !== "" &&
+            String(deleteTarget.id) === currentUserId
+          ) {
+            toast.error("You cannot delete your own account.");
+            setDeleteTarget(null);
+            return;
+          }
+          const target = deleteTarget;
+          setDeleting(true);
+          void (async () => {
+            try {
+              const message = await deleteUser(target.id);
+              dispatch(removeUserLocal(target.id));
+              dispatch(invalidateUsers());
+              dispatch(invalidateAgents());
+              toast.success(message || "User deleted.");
+              setDeleteTarget(null);
+            } catch (err) {
+              toast.error(
+                err instanceof ApiError
+                  ? err.message
+                  : "Unable to delete user.",
+              );
+            } finally {
+              setDeleting(false);
+            }
+          })();
+        }}
+      />
     </div>
   );
 }

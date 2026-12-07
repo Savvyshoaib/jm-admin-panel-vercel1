@@ -184,6 +184,24 @@ export async function mockInviteUser(input: {
   return delay(user);
 }
 
+export async function mockDeleteUser(userId: string): Promise<string> {
+  const db = readDb();
+  const idx = db.users.findIndex((u) => String(u.id) === String(userId));
+  if (idx < 0) throw new Error(`User ${userId} not found.`);
+  const [removed] = db.users.splice(idx, 1);
+  pushAudit(db, {
+    userId: "user-mock-admin",
+    userName: "Ops Admin",
+    action: "delete",
+    entityType: "user",
+    entityId: userId,
+    previousValue: removed?.email ?? null,
+    newValue: null,
+  });
+  writeDb(db);
+  return delay("User deleted.");
+}
+
 export async function mockResendUserInvite(userId: string): Promise<string> {
   const db = readDb();
   const user = db.users.find((u) => String(u.id) === String(userId));

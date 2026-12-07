@@ -1055,6 +1055,10 @@ export function InvestorDetailPage() {
     {
       key: "property",
       header: "Property",
+      sortValue: (r) =>
+        r.propertyName ||
+        properties.find((p) => p.id === r.propertyId)?.name ||
+        r.propertyId,
       cell: (r) => {
         const name =
           r.propertyName ||
@@ -1079,20 +1083,47 @@ export function InvestorDetailPage() {
     {
       key: "plan",
       header: "Plan",
+      sortValue: (r) => planColumnLabel(r),
       cell: (r) => planColumnLabel(r),
     },
     {
       key: "units",
       header: "Units",
+      sortValue: (r) => r.unitQuantity,
       cell: (r) =>
         r.unitQuantity > 0 ? String(r.unitQuantity) : "—",
     },
-    { key: "purchase", header: "Purchase", cell: (r) => formatCurrency(r.purchaseValue) },
-    { key: "value", header: "Current value", cell: (r) => formatCurrency(r.currentValue) },
-    { key: "mortgage", header: "Mortgage", cell: (r) => formatCurrency(r.mortgageBalance) },
+    {
+      key: "purchase",
+      header: "Purchase",
+      sortValue: (r) => r.purchaseValue,
+      cell: (r) => formatCurrency(r.purchaseValue),
+    },
+    {
+      key: "value",
+      header: "Current value",
+      sortValue: (r) => r.currentValue,
+      cell: (r) => formatCurrency(r.currentValue),
+    },
+    {
+      key: "mortgage",
+      header: "Mortgage",
+      sortValue: (r) => r.mortgageBalance,
+      cell: (r) => formatCurrency(r.mortgageBalance),
+    },
     { key: "equity", header: "Equity", cell: (r) => formatCurrency(r.equity) },
-    { key: "rent", header: "Rent", cell: (r) => formatCurrency(r.monthlyRent) },
-    { key: "ncf", header: "Net cash flow", cell: (r) => formatCurrency(r.netCashFlow) },
+    {
+      key: "rent",
+      header: "Rent",
+      sortValue: (r) => r.monthlyRent,
+      cell: (r) => formatCurrency(r.monthlyRent),
+    },
+    {
+      key: "ncf",
+      header: "Net cash flow",
+      sortValue: (r) => r.netCashFlow,
+      cell: (r) => formatCurrency(r.netCashFlow),
+    },
     {
       key: "actions",
       header: "Actions",
@@ -2136,33 +2167,56 @@ export function InvestorDetailPage() {
               { key: "title", header: "Event", cell: (r) => r.title },
               { key: "detail", header: "Detail", cell: (r) => r.detail || "—" },
               { key: "type", header: "Category", cell: (r) => <StatusBadge value={r.type} /> },
-              { key: "time", header: "When", cell: (r) => formatDateTime(r.timestamp) },
+              {
+                key: "time",
+                header: "When",
+                sortValue: (r) =>
+                  r.timestamp ? Date.parse(r.timestamp) : null,
+                cell: (r) => formatDateTime(r.timestamp),
+              },
             ]}
             rows={activity}
             rowKey={(r) => r.id}
             emptyTitle="No activity yet"
+            defaultSortKey="time"
+            defaultSortDir="desc"
           />
         </TabsContent>
 
         <TabsContent value="signals">
           <DataTable
             columns={[
-              { key: "type", header: "Signal", cell: (r) => r.signalType },
+              {
+                key: "type",
+                header: "Signal",
+                sortValue: (r) => r.signalType,
+                cell: (r) => r.signalType,
+              },
               {
                 key: "evidence",
                 header: "Evidence",
+                sortValue: (r) => r.triggeringActivity || "",
                 cell: (r) => r.triggeringActivity || "—",
               },
               {
                 key: "strength",
                 header: "Strength",
+                sortValue: (r) => r.intentLevel,
                 cell: (r) => <StatusBadge value={r.intentLevel} />,
               },
-              { key: "date", header: "Generated", cell: (r) => formatDateTime(r.generatedAt) },
+              {
+                key: "date",
+                header: "Generated",
+                sortValue: (r) =>
+                  r.generatedAt ? Date.parse(r.generatedAt) : null,
+                cell: (r) => formatDateTime(r.generatedAt),
+              },
             ]}
             rows={signals}
             rowKey={(r) => r.id}
             emptyTitle="No signals"
+            defaultSortKey="date"
+            defaultSortDir="desc"
           />
           <div className="mt-3">
             <Button variant="outline" asChild>
@@ -2314,26 +2368,51 @@ export function InvestorDetailPage() {
                     r.name
                   ),
               },
-              { key: "cat", header: "Category", cell: (r) => r.category },
+              {
+                key: "cat",
+                header: "Category",
+                sortValue: (r) => r.category,
+                cell: (r) => r.category,
+              },
               {
                 key: "vis",
                 header: "Visibility",
+                sortValue: (r) => r.visibility,
                 cell: (r) => <StatusBadge value={r.visibility} />,
               },
-              { key: "type", header: "Type", cell: (r) => r.fileType },
+              {
+                key: "type",
+                header: "Type",
+                sortValue: (r) => r.fileType,
+                cell: (r) => r.fileType,
+              },
               { key: "size", header: "Size", cell: (r) => r.size },
               {
                 key: "up",
                 header: "Uploaded",
+                sortValue: (r) =>
+                  r.uploadedAt ? Date.parse(r.uploadedAt) : null,
                 cell: (r) => formatDate(r.uploadedAt),
               },
               {
                 key: "exp",
                 header: "Expiry",
+                sortValue: (r) =>
+                  r.expiryDate ? Date.parse(r.expiryDate) : null,
                 cell: (r) => formatDate(r.expiryDate),
               },
-              { key: "ver", header: "Version", cell: (r) => `v${r.version}` },
-              { key: "dl", header: "Downloads", cell: (r) => r.downloadCount },
+              {
+                key: "ver",
+                header: "Version",
+                sortValue: (r) => r.version,
+                cell: (r) => `v${r.version}`,
+              },
+              {
+                key: "dl",
+                header: "Downloads",
+                sortValue: (r) => r.downloadCount,
+                cell: (r) => r.downloadCount,
+              },
               ...(canMutate("investors")
                 ? [
                     {
@@ -2362,6 +2441,8 @@ export function InvestorDetailPage() {
             rowKey={(r) => r.id}
             emptyTitle="No documents for this investor"
             emptyDescription="Upload a file here to attach it to this investor profile."
+            defaultSortKey="up"
+            defaultSortDir="desc"
           />
           <ConfirmDialog
             open={!!deleteDocTarget}
@@ -2464,13 +2545,26 @@ export function InvestorDetailPage() {
               columns={[
                 { key: "body", header: "Note", cell: (r) => r.body },
                 { key: "kind", header: "Kind", cell: (r) => <StatusBadge value={r.kind} /> },
-                { key: "author", header: "Author", cell: (r) => r.authorName || "—" },
-                { key: "at", header: "When", cell: (r) => formatDateTime(r.createdAt) },
+                {
+                  key: "author",
+                  header: "Author",
+                  sortValue: (r) => r.authorName || "",
+                  cell: (r) => r.authorName || "—",
+                },
+                {
+                  key: "at",
+                  header: "When",
+                  sortValue: (r) =>
+                    r.createdAt ? Date.parse(r.createdAt) : null,
+                  cell: (r) => formatDateTime(r.createdAt),
+                },
               ]}
               rows={notes}
               rowKey={(r) => r.id}
               emptyTitle="No notes"
               emptyDescription="Save a note above to keep a record on this investor."
+              defaultSortKey="at"
+              defaultSortDir="desc"
             />
           )}
         </TabsContent>
@@ -2487,6 +2581,7 @@ type ProfileDraft = {
   nationality: string;
   residencyStatus: Investor["residencyStatus"];
   accountStatus: Investor["accountStatus"];
+  investorType: Investor["investorType"];
   buyingPower: number | undefined;
   riskAppetite: Investor["riskAppetite"];
 };
@@ -2500,6 +2595,7 @@ function profileDraftFromInvestor(investor: Investor): ProfileDraft {
     nationality: investor.nationality,
     residencyStatus: investor.residencyStatus,
     accountStatus: investor.accountStatus,
+    investorType: investor.investorType ?? "new",
     buyingPower: investor.buyingPower,
     riskAppetite: investor.riskAppetite,
   };
@@ -2514,6 +2610,7 @@ function profileDraftDirty(a: ProfileDraft, b: ProfileDraft): boolean {
     a.nationality !== b.nationality ||
     a.residencyStatus !== b.residencyStatus ||
     a.accountStatus !== b.accountStatus ||
+    a.investorType !== b.investorType ||
     a.buyingPower !== b.buyingPower ||
     a.riskAppetite !== b.riskAppetite
   );
@@ -2949,6 +3046,7 @@ function InvestorProfileSection({
         nationality: draft.nationality,
         residencyStatus: draft.residencyStatus,
         accountStatus: draft.accountStatus,
+        investorType: draft.investorType,
         buyingPower: draft.buyingPower ?? 0,
         riskAppetite: draft.riskAppetite,
       });
@@ -3121,6 +3219,24 @@ function InvestorProfileSection({
             </Select>
           </div>
           <div className="space-y-2">
+            <Label>Investor type</Label>
+            <Select
+              value={draft.investorType}
+              disabled={saving}
+              onValueChange={(value) =>
+                patchDraft({ investorType: value as Investor["investorType"] })
+              }
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="new">New</SelectItem>
+                <SelectItem value="existing">Existing</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="profile-buying-power">Buying power</Label>
             <Input
               id="profile-buying-power"
@@ -3166,6 +3282,10 @@ function InvestorProfileSection({
           <Field label="Residency" value={titleCase(investor.residencyStatus)} />
           <Field label="Onboarding" value={titleCase(investor.onboardingStatus)} />
           <Field label="Account status" value={titleCase(investor.accountStatus)} />
+          <Field
+            label="Investor type"
+            value={titleCase(investor.investorType ?? "new")}
+          />
           <Field label="Buying power" value={formatCurrency(investor.buyingPower)} />
           <Field label="Risk appetite" value={titleCase(investor.riskAppetite)} />
         </>

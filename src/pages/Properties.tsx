@@ -389,19 +389,29 @@ export function PropertiesPage() {
     {
       key: "ref",
       header: "Reference",
+      sortValue: (r) => r.reference,
       cell: (r) => <span className="font-mono text-xs">{r.reference}</span>,
       mobileHidden: true,
     },
     {
       key: "dev",
       header: "Development",
+      sortValue: (r) =>
+        devs.find((d) => d.id === r.developmentId)?.name ?? "",
       cell: (r) => devs.find((d) => d.id === r.developmentId)?.name ?? "—",
       mobileHidden: true,
     },
-    { key: "type", header: "Type", cell: (r) => r.propertyType, mobileHidden: true },
+    {
+      key: "type",
+      header: "Type",
+      sortValue: (r) => r.propertyType,
+      cell: (r) => r.propertyType,
+      mobileHidden: true,
+    },
     {
       key: "price",
       header: "Purchase",
+      sortValue: (r) => r.purchasePrice,
       cell: (r) => formatCurrency(r.purchasePrice),
       className: "tabular-nums",
     },
@@ -409,6 +419,7 @@ export function PropertiesPage() {
     {
       key: "visibility",
       header: "Explore",
+      sortValue: (r) => (r.visibleInExplore ? 1 : 0),
       cell: (r) => (r.visibleInExplore ? "Visible" : "Hidden"),
     },
     {
