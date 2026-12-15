@@ -379,6 +379,8 @@ export interface PortfolioOwnership {
   assignedPlanVariant?: "default" | "custom" | null;
   assignedUnitCount?: number | null;
   units: PortfolioAssignedUnit[];
+  /** When the holding was assigned. Used for period reporting. */
+  createdAt?: string;
 }
 
 export interface Mortgage {

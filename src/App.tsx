@@ -11,6 +11,7 @@ import { store } from "@/store";
 import { useAppDispatch } from "@/store/hooks";
 import { ensureRegions } from "@/store/slices/regionsSlice";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { EnvBanner } from "@/components/admin/EnvBanner";
 import { LoginPage } from "@/pages/Login";
 import { ForgotPasswordPage } from "@/pages/ForgotPassword";
 import { ResetPasswordPage } from "@/pages/ResetPassword";
@@ -43,6 +44,7 @@ import { ActivityPage } from "@/pages/Activity";
 import { SettingsPage } from "@/pages/Settings";
 import { ComingSoonPage } from "@/pages/ComingSoon";
 import { WhatsAppOverviewPage } from "@/pages/whatsapp/Overview";
+import { WhatsAppInboxPage } from "@/pages/whatsapp/Inbox";
 import { WhatsAppLeadsPage } from "@/pages/whatsapp/Leads";
 import { WhatsAppLeadDetailPage } from "@/pages/whatsapp/LeadDetail";
 import { WhatsAppWebinarsPage } from "@/pages/whatsapp/Webinars";
@@ -51,7 +53,9 @@ import {
   WhatsAppWebinarNewPage,
 } from "@/pages/whatsapp/WebinarDetail";
 import { WhatsAppDataPage } from "@/pages/whatsapp/Data";
+import { WhatsAppCampaignsPage } from "@/pages/whatsapp/Campaigns";
 import { WhatsAppKnowledgeBasePage } from "@/pages/whatsapp/KnowledgeBase";
+import { RecommendationPage } from "@/pages/Recommend";
 import { MailInboxPage } from "@/pages/mail/Inbox";
 import { MailTemplatesPage } from "@/pages/mail/Templates";
 import { MailCampaignsPage } from "@/pages/mail/Campaigns";
@@ -92,6 +96,9 @@ function Routes() {
       </Route>
       <Route path="/investor/invite">
         {signedIn ? <Redirect to="/" /> : <InvestorInviteResetPasswordPage />}
+      </Route>
+      <Route path="/r/:token">
+        <RecommendationPage />
       </Route>
       <Route path="/">
         <Protected>
@@ -284,6 +291,16 @@ function Routes() {
           <WhatsAppOverviewPage />
         </Protected>
       </Route>
+      <Route path="/whatsapp/inbox/:id">
+        <Protected>
+          <WhatsAppInboxPage />
+        </Protected>
+      </Route>
+      <Route path="/whatsapp/inbox">
+        <Protected>
+          <WhatsAppInboxPage />
+        </Protected>
+      </Route>
       <Route path="/whatsapp/leads">
         <Protected>
           <WhatsAppLeadsPage />
@@ -292,6 +309,11 @@ function Routes() {
       <Route path="/whatsapp/leads/:id">
         <Protected>
           <WhatsAppLeadDetailPage />
+        </Protected>
+      </Route>
+      <Route path="/whatsapp/campaigns">
+        <Protected>
+          <WhatsAppCampaignsPage />
         </Protected>
       </Route>
       <Route path="/whatsapp/webinars/new">
@@ -319,7 +341,13 @@ function Routes() {
           <WhatsAppKnowledgeBasePage />
         </Protected>
       </Route>
-      {/* Exceptions page hidden for now */}
+      {/* Worker, Delivery and Exceptions pages hidden for now (2026-12-15 strip-back) */}
+      <Route path="/whatsapp/worker">
+        <Redirect to="/whatsapp" />
+      </Route>
+      <Route path="/whatsapp/delivery">
+        <Redirect to="/whatsapp" />
+      </Route>
       <Route path="/whatsapp/exceptions">
         <Redirect to="/whatsapp" />
       </Route>
@@ -339,6 +367,7 @@ export default function App() {
           <WorkspaceModeProvider>
             <UploadProgressProvider>
               <TooltipProvider>
+                <EnvBanner />
                 <Routes />
                 <Toaster richColors position="top-right" />
               </TooltipProvider>

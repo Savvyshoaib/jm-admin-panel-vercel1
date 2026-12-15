@@ -1,0 +1,151 @@
+{
+  "executed_at": "2026-12-11T14:36:27.680006+00:00",
+  "base": "https://jm-backend-preprod.qiko.ai",
+  "email": "shoaib.savvy@gmail.com",
+  "focus": "Failures, incomplete payloads, and API gaps only",
+  "issue_count": 13,
+  "issues": [
+    {
+      "area": "Overview",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/whatsapp/overview",
+      "http": 200,
+      "title": "Overview API has no chart time-series",
+      "detail": "Overview UI charts (7-day contacted / responses / high intent) are derived on the frontend from lead timestamps. The overview endpoint only returns aggregate counts (leads.byStatus, sends7d). If charts must be authoritative, backend should return daily series.",
+      "evidence": "{\"leads\":{\"total\":11,\"byStatus\":{\"Human Handoff\":1,\"Active Conversation\":4,\"Not Contacted\":6},\"inHandoff\":1,\"booked\":2},\"sends7d\":{\"sent\":45,\"failed\":0,\"cancelled\":0}}"
+    },
+    {
+      "area": "Leads / Lead detail",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/whatsapp/leads",
+      "http": 200,
+      "title": "Lead qualification / evidence fields often empty or Unknown",
+      "detail": "Lead list/detail UI shows Known vs Missing answers, evidence Joe is using, and recommended next move. Many live leads return Unknown/empty for funding, timeline, preferredLocations, interest, readiness, conversationSummary, profileNotes, lastResponseAt, and recommendedAction.",
+      "evidence": "{\"id\": \"lead-6a174116b0f74133\", \"name\": \"Import QA\", \"status\": \"Not Contacted\", \"funding\": \"Unknown\", \"timeline\": \"Unknown\", \"preferredLocations\": [], \"interest\": \"Unknown\", \"readiness\": \"Unknown\", \"conversationSummary\": \"\", \"profileNotes\": \"Lead sheet\", \"lastResponseAt\": null, \"recommendedAction\": null}"
+    },
+    {
+      "area": "Lead detail / Conversation",
+      "severity": "fail",
+      "api": "POST /admin/qiko/whatsapp/leads/lead-2bd026447bdb4767/messages",
+      "http": 409,
+      "title": "Free-text WhatsApp reply fails (24-hour window)",
+      "detail": "Admin conversation send cannot start/continue free-text chat when no open WhatsApp customer-care session exists. Template/inbound is required before free-text. This blocks Lead detail chat for cold/manual leads.",
+      "evidence": "{\"detail\":\"outside WhatsApp's 24-hour reply window\"}"
+    },
+    {
+      "area": "Lead detail / Handoff",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/whatsapp/leads/lead-2bd026447bdb4767",
+      "http": 200,
+      "title": "canResumeAutomation often omitted from lead payload",
+      "detail": "Resume automation button needs an explicit boolean. When omitted, frontend infers from handoff state. Backend should always return canResumeAutomation.",
+      "evidence": "{\"id\": \"lead-2bd026447bdb4767\", \"status\": \"Not Contacted\", \"handoffRequested\": false, \"handoffMode\": null, \"canResumeAutomation\": null}"
+    },
+    {
+      "area": "Lead detail",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/whatsapp/leads/lead-2bd026447bdb4767",
+      "http": 200,
+      "title": "recommendedAction is null",
+      "detail": "Lead detail Recommended next move depends on recommendedAction. API often returns null so UI falls back to generic copy.",
+      "evidence": "{\"id\": \"lead-2bd026447bdb4767\", \"status\": \"Not Contacted\", \"recommendedAction\": null}"
+    },
+    {
+      "area": "Data / Lead upload",
+      "severity": "incomplete",
+      "api": "POST /admin/qiko/whatsapp/leads/import",
+      "http": 200,
+      "title": "Import ignores sheet columns",
+      "detail": "Preview returns ignoredColumns=['source', 'market']. Columns such as source/market from the lead sheet are not applied unless backend mapping is extended.",
+      "evidence": "{\"summary\":{\"total\":1,\"created\":1,\"updated\":0,\"unchanged\":0,\"invalid\":0,\"error\":0},\"rows\":[{\"row\":2,\"status\":\"created\",\"errors\":[],\"warnings\":[]}],\"ignoredColumns\":[\"source\",\"market\"]}"
+    },
+    {
+      "area": "Knowledge",
+      "severity": "fail",
+      "api": "POST /admin/qiko/knowledge/sync-developments",
+      "http": 502,
+      "title": "Sync developments fails",
+      "detail": "Knowledge Sync developments button fails (Cloudflare/origin). Admin cannot refresh property/development context into Joe knowledge.",
+      "evidence": "{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502/\",\"title\":\"Error 502: Bad gateway\",\"status\":502,\"detail\":\"The origin web server returned an invalid or incomplete response to Cloudflare. This typically indicates the origin is overloaded or misconfigured.\",\"instance\":\"a68538607e63959e\",\"error_code\":502,\"error_name\":\"origin_bad_gateway\",\"error_category\":\"origin\",\"ray_id\":\"a68538607e63959e\",\"timestamp\":\"2026-12-11T14:36:23Z\",\"zone\":\"jm-backend-preprod.qiko.ai\",\"cloudflare_error\":true,\"retryable\":true,\"retry_after\":60,\"owner_action_required\":true,\"what_you_should_do\":\"**Wait and retry.** Back off for at least 60 seconds. If the error persists, the website operator should check their origin server health and configuration.\",\"footer\":\"This error was generated by Cloudflare on behalf of the website owner.\"}\n"
+    },
+    {
+      "area": "Knowledge",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/knowledge/documents",
+      "http": 200,
+      "title": "Knowledge list payload incomplete for UI table",
+      "detail": "UI table expects title, status, updated time, and size. API mainly returns docId/name/passages. Frontend currently fills gaps (e.g. Approved / size from passages).",
+      "evidence": "{\"docId\": \"doc-\", \"name\": \"hello readable text content\", \"passages\": 1}"
+    },
+    {
+      "area": "Webinar details",
+      "severity": "gap",
+      "api": "GET /admin/qiko/whatsapp/webinars/web-ab9a0537035c41f3/metrics",
+      "http": 200,
+      "title": "Reply metrics unavailable \u2014 inbound WhatsApp not built",
+      "detail": "Backend metrics explicitly say responses.available=false because inbound WhatsApp reply counting is not built. Webinar detail cannot show real reply rates until inbound/reply pipeline exists.",
+      "evidence": "{\"webinarId\":\"web-ab9a0537035c41f3\",\"audience\":{\"total\":12,\"matching\":0,\"whatsappEligible\":0,\"excludedNoConsent\":0,\"optedOut\":0,\"finalAudience\":0},\"contactedLeads\":0,\"sends\":{},\"outcomes\":{\"registered\":0,\"attended\":0,\"registeredOfContacted\":null,\"attendedOfRegistered\":null},\"bookings\":{\"booked\":0,\"linkSent\":0},\"responses\":{\"available\":false,\"reason\":\"inbound WhatsApp is not built, so no replies exist to count\"},\"delivery\":{\"available\":false,\"reason\":\"delivery and read receipts need a provider status webhook that does not exist yet\"},\"computedAt\":\"2026-12-11T14:36:26.216418+00:00\"}"
+    },
+    {
+      "area": "Webinar details",
+      "severity": "gap",
+      "api": "GET /admin/qiko/whatsapp/webinars/web-ab9a0537035c41f3/metrics",
+      "http": 200,
+      "title": "Delivery/read metrics unavailable \u2014 provider status webhook missing",
+      "detail": "Backend metrics explicitly say delivery.available=false because a provider delivery/read status webhook does not exist yet. New webhook capability is required for delivery/read charts.",
+      "evidence": "{\"webinarId\":\"web-ab9a0537035c41f3\",\"audience\":{\"total\":12,\"matching\":0,\"whatsappEligible\":0,\"excludedNoConsent\":0,\"optedOut\":0,\"finalAudience\":0},\"contactedLeads\":0,\"sends\":{},\"outcomes\":{\"registered\":0,\"attended\":0,\"registeredOfContacted\":null,\"attendedOfRegistered\":null},\"bookings\":{\"booked\":0,\"linkSent\":0},\"responses\":{\"available\":false,\"reason\":\"inbound WhatsApp is not built, so no replies exist to count\"},\"delivery\":{\"available\":false,\"reason\":\"delivery and read receipts need a provider status webhook that does not exist yet\"},\"computedAt\":\"2026-12-11T14:36:26.216418+00:00\"}"
+    },
+    {
+      "area": "Webinar details",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/whatsapp/webinars/web-ab9a0537035c41f3/metrics",
+      "http": 200,
+      "title": "Webinar metrics lack chart time-series",
+      "detail": "Detail page charts expect send/open/reply style series. Current metrics payload does not include a usable time series.",
+      "evidence": "{\"webinarId\":\"web-ab9a0537035c41f3\",\"audience\":{\"total\":12,\"matching\":0,\"whatsappEligible\":0,\"excludedNoConsent\":0,\"optedOut\":0,\"finalAudience\":0},\"contactedLeads\":0,\"sends\":{},\"outcomes\":{\"registered\":0,\"attended\":0,\"registeredOfContacted\":null,\"attendedOfRegistered\":null},\"bookings\":{\"booked\":0,\"linkSent\":0},\"responses\":{\"available\":false,\"reason\":\"inbound WhatsApp is not built, so no replies exist to count\"},\"delivery\":{\"available\":false,\"reason\":\"delivery and read receipts need a provider status webhook that does not exist yet\"},\"computedAt\":\"2026-12-11T14:36:26.216418+00:00\"}"
+    },
+    {
+      "area": "Webinar details",
+      "severity": "incomplete",
+      "api": "GET /admin/qiko/whatsapp/webinars/web-ab9a0537035c41f3/matches",
+      "http": 200,
+      "title": "Eligible webinar matches are empty",
+      "detail": "Webinar cards/detail show 0 relevant / 0 eligible even with UK leads present. Match criteria persistence or eligibility rules need backend review so relevance approval has real audience rows.",
+      "evidence": "{\"webinarId\":\"web-ab9a0537035c41f3\",\"audience\":{\"total\":12,\"matching\":0,\"whatsappEligible\":0,\"excludedNoConsent\":0,\"optedOut\":0,\"finalAudience\":0},\"matches\":[],\"total\":0,\"limit\":20,\"offset\":0}"
+    },
+    {
+      "area": "Webinar details / Template send",
+      "severity": "fail",
+      "api": "POST /admin/qiko/whatsapp/webinars/web-ab9a0537035c41f3/send-template",
+      "http": 409,
+      "title": "Template send failed",
+      "detail": "Template send from webinar detail failed with FE-correct body (templateName + Idempotency-Key). This is the supported way to open WhatsApp sessions outside the 24-hour free-text window.",
+      "evidence": "{\"detail\":\"that template is for new_lead_qualification, not a webinar send\"}"
+    }
+  ],
+  "context": {
+    "created_lead_id": "lead-2bd026447bdb4767",
+    "created_webinar_id": "web-ab9a0537035c41f3",
+    "overview": {
+      "leads": {
+        "total": 11,
+        "byStatus": {
+          "Human Handoff": 1,
+          "Active Conversation": 4,
+          "Not Contacted": 6
+        },
+        "inHandoff": 1,
+        "booked": 2
+      },
+      "sends7d": {
+        "sent": 45,
+        "failed": 0,
+        "cancelled": 0
+      }
+    },
+    "sync_http": 502,
+    "create_lead_http": 201,
+    "create_webinar_http": 201,
+    "knowledge_file_http": 200
+  }
+}

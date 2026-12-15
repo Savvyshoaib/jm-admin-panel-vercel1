@@ -450,9 +450,9 @@ export function SignalsPage() {
         if (isThunkConditionError(err)) return;
       });
     void dispatch(ensureSignals({ limit: 200 }))
-      .unwrap()
-      .catch((err: unknown) => {
-        if (isThunkConditionError(err)) return;
+        .unwrap()
+        .catch((err: unknown) => {
+          if (isThunkConditionError(err)) return;
       });
   }, [dispatch]);
 

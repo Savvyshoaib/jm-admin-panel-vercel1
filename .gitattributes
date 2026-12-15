@@ -1,0 +1,19 @@
+# Normalize line endings: LF in the repo and in every checkout.
+# The deploy shell script and the Caddy-served service worker must stay LF.
+* text=auto eol=lf
+*.sh text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.otf binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.pptx binary
+*.xlsx binary
+*.docx binary
+*.pdf binary

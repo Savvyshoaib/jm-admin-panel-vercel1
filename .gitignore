@@ -1,7 +1,45 @@
-node_modules
-dist
-.DS_Store
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.vite/
+*.tsbuildinfo
+
+# Local environment files (never commit secrets). .env.example is tracked.
 .env
-*.local
-.vite
+.env.*
+!.env.example
+
+# Local tooling config
 .mcp.json
+.codex/
+.vercel/
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs and coverage
+*.log
+npm-debug.log*
+coverage/
+
+# Python (report generators in scripts/ and docs/)
+__pycache__/
+*.pyc
+.venv/
+
+# Generated reports: scripts/*.py write these to the repo root
+/WhatsApp-*.docx
+/WhatsApp-*.pdf
+
+# Scratch files (the deploy safety test refuses to ship scripts/_*)
+scripts/_*
+
+# Local dev-server launch config for the Claude desktop app
+.claude/launch.json

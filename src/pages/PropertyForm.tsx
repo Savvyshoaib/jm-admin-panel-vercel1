@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -59,6 +59,7 @@ import {
   saveProperty,
   syncDevelopmentFromProperty,
 } from "@/services/api";
+import { getUploadProgress, subscribeUploadProgress } from "@/services/uploadsApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { upsertProperty } from "@/store/slices/propertiesSlice";
 import {
@@ -1005,6 +1006,7 @@ export function PropertyFormPage() {
   }, [contentItems, form.id, params.id, isNew]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const uploadPct = useSyncExternalStore(subscribeUploadProgress, getUploadProgress, () => null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const developmentPrefillKey = useRef<string | null>(null);
   const applyDevelopmentSeq = useRef(0);
@@ -2161,6 +2163,7 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
+                        step="any"
                         disabled={!canEdit}
                         value={unit.purchasePrice ?? ""}
                         onChange={(e) => {
@@ -2207,6 +2210,7 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
+                        step="any"
                         disabled
                         readOnly
                         value={unit.currentValue ?? ""}
@@ -2263,6 +2267,7 @@ export function PropertyFormPage() {
                         </div>
                         <input
                           type="number"
+                          step="any"
                           disabled={!canEdit}
                           aria-label="Rental Income (monthly)"
                           aria-invalid={
@@ -2289,6 +2294,7 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
+                        step="any"
                         disabled={!canEdit}
                         value={unit.serviceCharge ?? ""}
                         onChange={(e) =>
@@ -2304,6 +2310,7 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
+                        step="any"
                         disabled={!canEdit}
                         value={unit.groundRent ?? ""}
                         onChange={(e) =>
@@ -2319,6 +2326,7 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
+                        step="any"
                         disabled={!canEdit}
                         value={unit.managementFee ?? ""}
                         onChange={(e) =>
@@ -2334,7 +2342,8 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
-                        step="0.1"
+                        step="any"
+
                         disabled={!canEdit}
                         value={unit.projectedGrossYield ?? ""}
                         onChange={(e) =>
@@ -2351,7 +2360,8 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
-                        step="0.1"
+                        step="any"
+
                         disabled={!canEdit}
                         value={unit.projectedCapitalGrowth ?? ""}
                         onChange={(e) =>
@@ -2368,7 +2378,8 @@ export function PropertyFormPage() {
                     >
                       <Input
                         type="number"
-                        step="0.1"
+                        step="any"
+
                         disabled={!canEdit}
                         value={unit.annualRentalGrowth ?? ""}
                         onChange={(e) =>
@@ -2568,7 +2579,7 @@ export function PropertyFormPage() {
                               >
                                 <Input
                                   type="number"
-                                  step="0.01"
+                                  step="any"
                                   disabled={planFieldsDisabled}
                                   value={plan.ratePct ?? ""}
                                   onChange={(e) =>
@@ -2617,7 +2628,8 @@ export function PropertyFormPage() {
                               >
                                 <Input
                                   type="number"
-                                  step="0.1"
+                                  step="any"
+
                                   disabled={planFieldsDisabled}
                                   value={plan.ltvPct ?? ""}
                                   onChange={(e) =>
@@ -2948,7 +2960,7 @@ export function PropertyFormPage() {
 
         {canEdit && (
           <div className="flex gap-2">
-            <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save property"}</Button>
+            <Button type="submit" disabled={saving}>{uploadPct != null ? `Uploading ${uploadPct}%` : saving ? "Saving…" : "Save property"}</Button>
             <Button type="button" variant="outline" onClick={() => setLocation("/properties")}>Cancel</Button>
           </div>
         )}

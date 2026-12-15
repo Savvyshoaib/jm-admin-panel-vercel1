@@ -1,0 +1,438 @@
+---PAGE 1---
+Joe  WhatsApp  Worker  |  Conversational  
+Intelligence
+ 
+&
+ 
+Workflow
+ 
+Corrections
+ 
+Priority:  P0  –  Release  Blocker  
+Type:
+ 
+Bug
+ 
+Fix
+ 
+&
+ 
+Behavioural
+ 
+Enhancement
+ 
+Scope:
+ 
+Inbound
+ 
+WhatsApp
+ 
+Worker
+ 
+1.  Background  
+Initial  testing  of  the  Joseph  Mews  WhatsApp  worker  has  identified  issues  with  conversational  
+intelligence,
+ 
+qualification
+ 
+logic,
+ 
+context
+ 
+retention
+ 
+and
+ 
+human
+ 
+handoff.
+ 
+Joe  currently  demonstrates  overly  rigid  conversational  behaviour.  The  objective  is  to  retain  the  
+existing
+ 
+business
+ 
+workflow
+ 
+while
+ 
+enabling
+ 
+Joe
+ 
+to
+ 
+operate
+ 
+as
+ 
+an
+ 
+intelligent
+ 
+digital
+ 
+worker
+ 
+that
+ 
+understands
+ 
+customer
+ 
+intent,
+ 
+utilises
+ 
+available
+ 
+knowledge,
+ 
+adapts
+ 
+to
+ 
+conversations
+ 
+and
+ 
+drives
+ 
+consultation
+ 
+bookings.
+ 
+2.  Issues  Identified  
+●  Inconsistent  or  missing  responses  to  inbound  messages.  ●  Repetition  of  previously  answered  qualification  questions.  ●  Valid  customer  responses  triggering  unnecessary  human  handoff.  ●  Inability  to  consistently  handle  deviations  from  the  qualification  flow.  ●  Repetitive  handoff  messages  and  discontinued  engagement  following  escalation.  ●  Limited  contextual  utilisation  of  property  data  and  the  knowledge  base.  ●  Inability  to  successfully  complete  the  end- to- end  qualification  and  booking  journey.  
+3.  Expected  Happy  Flow  
+1.  Customer  registers  for  a  webinar  and  sends  an  inbound  WhatsApp  message.  2.  Joe  identifies  the  customer  using  the  lead  sheet  and  retrieves  their  registration  details,  
+existing
+ 
+information
+ 
+and
+ 
+assigned
+ 
+consultant.
+ 3.  Joe  welcomes  the  customer  using  the  relevant  webinar  context.  4.  Joe  collects  the  four  qualification  answers,  excluding  information  already  available.  5.  Joe  encourages  the  customer  to  book  a  consultation.  6.  Joe  shares  the  assigned  consultant's  Calendly  link.  7.  Booking  completion  is  verified  and  the  lead  status  is  updated.  
+
+---PAGE 2---
+4.  Required  Corrections  
+4.1.  Adaptive  Qualification  
+The  four  core  qualification  requirements  are:  
+Qualification  Question  Experience  Have  you  invested  in  property  before?  Location  Do  you  have  any  particular  investment  areas  in  mind?  Funding  Are  you  planning  to  buy  with  cash  or  a  mortgage?  Timeline  Are  you  looking  to  invest  soon  or  just  planning  for  now?  
+Required  behaviour:  
+●  Treat  these  as  information  requirements  rather  than  a  fixed  conversational  sequence.  ●  Understand  natural  language,  indirect  answers  and  different  response  variations.  ●  Capture  multiple  qualification  answers  from  a  single  message.  ●  Do  not  repeat  questions  already  answered  or  available  in  the  lead  sheet.  ●  Ask  for  clarification  when  an  answer  is  ambiguous  instead  of  escalating.  ●  Continue  qualifying  first- time  investors  if  they  demonstrate  investment  interest.  ●  Capture  additional  information  such  as  budget  and  investment  objectives  when  provided.  ●  Allow  customers  to  update  previously  provided  answers.  
+Example:  
+Customer:  "I've  invested  in  Dubai  before,  but  I'm  looking  at  Birmingham  now  and  will  probably  
+need
+ 
+a
+ 
+mortgage."
+ 
+Joe  should  capture  investment  experience,  location  preference  and  funding  method,  then  
+naturally
+ 
+progress
+ 
+towards
+ 
+understanding
+ 
+the
+ 
+investment
+ 
+timeline.
+ 
+4.2.  Conversation  Context  &  Memory  
+Joe  must  maintain  persistent  customer- level  context,  including:  
+●  Lead  and  webinar  information.  ●  Previous  conversations  and  qualification  answers.  ●  Investment  preferences  and  property  interests.  ●  Outstanding  questions.  ●  Assigned  consultant.  ●  Handoff  and  booking  status.  
+Returning  customers  must  be  able  to  continue  their  conversation  without  restarting  qualification.  
+Multiple  consecutive  messages  should  be  understood  collectively  where  relevant.  
+
+---PAGE 3---
+4.3.  Handling  Deviations  &  Knowledge  Base  Utilisation  
+Customers  must  be  able  to  ask  questions  at  any  point  during  qualification  without  breaking  the  
+workflow.
+ 
+Joe  should:  
+●  Prioritise  answering  the  customer's  immediate  question.  ●  Retrieve  relevant  information  from  the  knowledge  base  and  property  data.  ●  Provide  concise,  contextual  answers  rather  than  generic  responses  or  lengthy  property  
+lists.
+ ●  Recommend  relevant  alternatives  where  appropriate.  ●  Retain  qualification  progress  and  resume  naturally.  ●  Clearly  communicate  when  information  is  unavailable  or  cannot  be  verified.  
+Example:  
+Customer:  "Do  you  have  properties  in  Sunderland  or  London?"  
+Expected  behaviour:  Joe  checks  available  property  data,  explains  whether  relevant  
+developments
+ 
+are
+ 
+available,
+ 
+suggests
+ 
+suitable
+ 
+alternatives
+ 
+and
+ 
+continues
+ 
+the
+ 
+conversation.
+ 
+Joe  must  not  invent  property  information,  pricing,  availability  or  investment  returns,  or  provide  
+personalised
+ 
+regulated
+ 
+financial
+ 
+advice.
+ 
+4.4.  Human  Handoff  &  Continued  Engagement  
+Human  handoff  must  not  be  the  default  response  to  unexpected  customer  behaviour.  
+Scenario  Expected  Action  Unexpected  or  ambiguous  answer  Understand  or  clarify  General  property  or  investment  question  
+Answer  using  available  knowledge  
+Customer  changes  preferences  Update  qualification  information  
+High- value  or  high- intent  lead  
+Flag  opportunity  and  encourage  booking  Information  unavailable  Notify  consultant  and  continue  assisting  Specialist  financial,  legal  or  tax  query  Refer  to  appropriate  specialist  Explicit  request  for  a  human  Initiate  handoff  Human  consultant  takes  ownership  Pause  automated  engagement  Customer  opts  out  Stop  automated  engagement  
+Required  conversation  states:  
+●  Active:  Joe  manages  the  conversation.  
+
+---PAGE 4---
+●  Handoff  Pending:  Consultant  has  been  notified,  but  Joe  continues  assisting  with  
+supported
+ 
+queries.
+ ●  Human  Takeover:  Consultant  has  taken  ownership  and  Joe  pauses.  ●  Resumed:  Consultant  releases  the  conversation  back  to  Joe.  
+Joe  must  not  repeatedly  trigger  handoffs  or  send  the  same  escalation  message.  
+Example  response  when  information  is  unavailable:  
+"I  don't  have  complete  information  on  that,  but  I've  passed  your  question  to  one  of  our  
+consultants
+ 
+who
+ 
+will
+ 
+assist
+ 
+you
+ 
+further.
+ 
+In
+ 
+the
+ 
+meantime,
+ 
+I'm
+ 
+happy
+ 
+to
+ 
+help
+ 
+with
+ 
+anything
+ 
+else."
+ 
+Joe  must  only  confirm  a  referral  once  the  handoff  action  has  succeeded.  
+If  the  customer  continues  asking  other  questions  after  a  handoff  has  been  initiated,  Joe  should  
+continue
+ 
+engaging
+ 
+using
+ 
+its
+ 
+available
+ 
+knowledge,
+ 
+unless
+ 
+the
+ 
+customer
+ 
+has
+ 
+requested
+ 
+human-
+only
+ 
+communication
+ 
+or
+ 
+a
+ 
+consultant
+ 
+has
+ 
+taken
+ 
+over.
+ 
+4.5.  Commercial  Intelligence  &  Booking  
+Joe  must  recognise  buying  signals  and  commercial  opportunities,  including:  
+●  Immediate  investment  timelines.  ●  High- value  investment  budgets.  ●  Interest  in  multiple  properties.  ●  Questions  about  deposits,  payment  plans  and  availability.  ●  Requests  to  proceed  or  speak  with  a  consultant.  
+These  signals  should  drive  consultation  bookings  or  consultant  notifications  rather  than  
+automatically
+ 
+terminating
+ 
+the
+ 
+conversation.
+ 
+Joe  must  use  the  assigned  consultant's  Calendly  link  and  only  confirm  a  booking  once  it  has  
+been
+ 
+verified.
+ 
+If  the  customer  explicitly  requests  a  consultation  before  completing  qualification,  Joe  should  
+facilitate
+ 
+this
+ 
+without
+ 
+unnecessary
+ 
+friction,
+ 
+subject
+ 
+to
+ 
+mandatory
+ 
+business
+ 
+requirements.
+ 
+4.6.  Conversational  Behaviour  
+Joe  must  deliver  a  natural,  intelligent  and  consultative  customer  experience.  
+●  Acknowledge  and  understand  customer  responses  before  progressing.  ●  Adapt  conversations  based  on  customer  experience,  preferences  and  intent.  ●  Avoid  rigid  question- and- answer  sequences.  ●  Keep  responses  concise  and  appropriate  for  WhatsApp.  ●  Ask  one  relevant  question  at  a  time  where  possible.  
+
+---PAGE 5---
+●  Handle  objections  and  uncertainty  without  immediately  escalating.  ●  Avoid  repetitive,  robotic  or  generic  responses.  ●  Respect  customers  who  are  not  ready  to  invest  without  unnecessarily  pushing  for  a  
+booking.
+ 
+Principle:  Soft  conversational  guardrails,  strict  operational  guardrails.  
+4.7.  Inbound  Message  Reliability  
+Investigate  and  resolve  inconsistent  or  missing  responses,  including:  
+●  Interakt  webhook  and  message  delivery.  ●  Worker  execution  failures  and  timeouts.  ●  Conversation  states  incorrectly  blocking  responses.  ●  Duplicate  and  consecutive  message  handling.  ●  Retry  and  error- handling  mechanisms.  
+5.  Technical  Approach  
+Review  and  correct  the  existing  worker  across  the  following  three  layers:  
+Layer  Responsibility  
+AI  Intelligence  
+Intent  understanding,  qualification  extraction,  knowledge  retrieval  and  contextual  responses  Workflow  Orchestration  
+Qualification  progression,  handoff,  consultant  notification,  booking  and  action  execution  
+Persistent  State  
+Conversation  memory,  qualification  progress,  customer  preferences  and  operational  status  
+Where  appropriate,  the  AI  should  return  structured  decisions  alongside  customer- facing  
+responses
+ 
+so
+ 
+the
+ 
+backend
+ 
+can
+ 
+validate
+ 
+and
+ 
+execute
+ 
+actions
+ 
+reliably.
+ 
+The  existing  worker  architecture  should  be  retained  wherever  possible.  
+6.  Acceptance  Criteria  
+●  Inbound  webinar  leads  are  correctly  identified  and  welcomed.  ●  All  four  qualification  fields  can  be  captured  through  natural  conversation.  ●  Previously  answered  questions  are  not  repeated.  ●  Multiple  qualification  answers  can  be  captured  in  a  single  message.  ●  First- time  investors  are  handled  appropriately.  ●  Off- script  questions  do  not  break  qualification  progress.  ●  Responses  are  grounded  in  verified  knowledge  and  property  data.  
+
+---PAGE 6---
+●  Valid  customer  answers  do  not  trigger  unnecessary  handoffs.  ●  Joe  continues  assisting  while  human  handoff  is  pending.  ●  Duplicate  handoffs  and  repetitive  responses  are  prevented.  ●  Automated  engagement  pauses  upon  human  takeover.  ●  Returning  customers  retain  their  conversation  context.  ●  Buying  signals  are  recognised  and  acted  upon  appropriately.  ●  The  correct  consultant's  booking  link  is  shared.  ●  Booking  completion  is  verified.  ●  Inbound  messages  are  processed  reliably.  ●  STOP  and  opt- out  functionality  remain  operational.  ●  The  complete  inbound  journey  passes  end- to- end  QA.  
+7.  QA  Scenarios  Scenario  Expected  Outcome  Standard  webinar  lead  Complete  qualification  and  booking  Customer  provides  complex  or  multiple  answers  Extract  information  and  progress  naturally  Customer  asks  property  questions  during  qualification  
+Answer  and  resume  qualification  
+Customer  returns  after  inactivity  Retain  context  and  continue  Customer  asks  a  question  after  handoff  Continue  supported  engagement  Consultant  takes  over  Pause  automated  responses  First- time  investor  with  immediate  buying  intent  Continue  qualification  and  offer  consultation  
+Customer  sends  consecutive  messages  
+Process  messages  with  relevant  combined  context  
+8.  Out  of  Scope  
+●  Outbound  campaigns  and  proactive  re- engagement.  ●  Automated  webinar  reminders  and  follow- ups.  ●  Additional  digital  workers  and  use  cases.  ●  Qiko  Pulse  integration.  ●  Changes  to  the  legacy  Joseph  Mews  chatbot.  
+9.  Estimated  Effort  Workstream  Estimate  Conversational  intelligence  corrections  6– 9  hours  Qualification  and  context  management  8– 12  hours  Handoff  and  workflow  corrections  5– 8  hours  Inbound  reliability  and  booking  validation  3– 7  hours  QA  and  regression  testing  4– 6  hours  
+
+---PAGE 7---
+Total  
+26– 42  hours  
+Target  turnaround:  2– 3  working  days  with  parallel  engineering  and  QA.  
+Estimates  are  subject  to  technical  validation  of  the  existing  implementation  and  integration  
+readiness.
+ 
+10.  Definition  of  Done  
+Joe  operates  as  an  intelligent  pre- sales  digital  worker  capable  of  understanding  customers,  
+maintaining
+ 
+context,
+ 
+answering
+ 
+questions,
+ 
+adapting
+ 
+qualification,
+ 
+managing
+ 
+human
+ 
+escalation
+ 
+and
+ 
+successfully
+ 
+converting
+ 
+inbound
+ 
+leads
+ 
+into
+ 
+consultation
+ 
+bookings
+ 
+without
+ 
+relying
+ 
+on
+ 
+rigid
+ 
+conversational
+ 
+scripts.
+ 
+ 

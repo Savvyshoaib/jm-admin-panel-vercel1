@@ -1,0 +1,131 @@
+name: Deploy Preprod
+
+# Push to preprod builds and deploys the admin SPA to the JM preprod box. The built dist/
+# is shipped via S3 and swapped in by repointing a symlink under /opt/docker/jm/admin;
+# Caddy serves through it with no restart and this pipeline never touches the backend.
+on:
+  push:
+    branches: [preprod]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-jm-preprod-admin
+  cancel-in-progress: false
+
+env:
+  DEPLOY_BUCKET: jm-preprod-deploy-064247010239
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: preprod
+    steps:
+      - uses: actions/checkout@v4
+
+      # vite 7.3.x requires node ^20.19 || >=22.12 (see package-lock engines).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Deployment safety tests
+        run: node --test --test-reporter=tap .github/deploy/redeploy-admin-preprod.test.mjs
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      # VITE_CSP_CONNECT_SRC must match the Caddyfile's connect-src exactly: the meta
+      # tag and the response header both apply and the effective permission is the
+      # intersection, so a mismatch silently breaks every API call from the panel.
+      - name: Build deployable dist
+        env:
+          VITE_API_BASE_URL: https://jm-backend-preprod.qiko.ai
+          VITE_CSP_CONNECT_SRC: https://jm-backend-preprod.qiko.ai https://landregistry.data.gov.uk https://*.s3.eu-central-1.amazonaws.com
+          VITE_USE_API_PROXY: "false"
+          VITE_USE_MOCK_DATA: "false"
+        run: npm run build
+
+      - name: Record built asset name
+        id: asset
+        run: echo "index_js=$(basename dist/assets/index-*.js)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.PREPROD_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Package immutable build artifact and checksum
+        run: |
+          set -e
+          tar czf /tmp/jm-admin.tar.gz -C dist .
+          sha256sum /tmp/jm-admin.tar.gz | cut -d ' ' -f1 > /tmp/jm-admin.tar.gz.sha256
+          aws s3 cp /tmp/jm-admin.tar.gz "s3://$DEPLOY_BUCKET/preprod/admin/deploy-${{ github.sha }}.tar.gz"
+          aws s3 cp /tmp/jm-admin.tar.gz.sha256 "s3://$DEPLOY_BUCKET/preprod/admin/deploy-${{ github.sha }}.tar.gz.sha256"
+
+      - name: Deploy via SSM
+        id: deploy
+        run: |
+          set -e
+          ARTIFACT_SHA256=$(cat /tmp/jm-admin.tar.gz.sha256)
+          { head -n 1 .github/deploy/redeploy-admin-preprod.sh; printf 'export RELEASE_SHA=%q RELEASE_SHA256=%q\n' '${{ github.sha }}' "$ARTIFACT_SHA256"; tail -n +2 .github/deploy/redeploy-admin-preprod.sh; } | jq -Rs '{commands: [.]}' > /tmp/redeploy.json
+          CMD_ID=$(aws ssm send-command --instance-ids "${{ secrets.PREPROD_INSTANCE_ID }}" \
+            --document-name AWS-RunShellScript \
+            --parameters file:///tmp/redeploy.json \
+            --timeout-seconds 1800 --query "Command.CommandId" --output text)
+          echo "Command: $CMD_ID"
+          STATUS=Pending
+          for i in $(seq 1 70); do
+            STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ secrets.PREPROD_INSTANCE_ID }}" --query Status --output text 2>/dev/null || echo Pending)
+            echo "status=$STATUS"
+            [[ "$STATUS" =~ ^(Success|Failed|Cancelled|TimedOut)$ ]] && break
+            sleep 15
+          done
+          if [[ ! "$STATUS" =~ ^(Success|Failed|Cancelled|TimedOut)$ ]]; then
+            aws ssm cancel-command --command-id "$CMD_ID"
+            for i in $(seq 1 20); do
+              STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ secrets.PREPROD_INSTANCE_ID }}" --query Status --output text 2>/dev/null || echo Cancelling)
+              [[ "$STATUS" =~ ^(Success|Failed|Cancelled|TimedOut)$ ]] && break
+              sleep 10
+            done
+          fi
+          [[ "$STATUS" == "Success" ]] || { echo "::error::deploy command ended with $STATUS"; exit 1; }
+
+      # A bare 200 is not enough: the placeholder page also answers 200. Assert the served
+      # HTML references the asset filename this build just produced. `curl -m 10` so a hung
+      # probe fails instead of stalling the job.
+      - name: Deployment check
+        run: |
+          ok=false
+          for i in $(seq 1 12); do
+            BODY=$(curl -s -m 10 https://jm-admin-preprod.qiko.ai/ || true)
+            CODE=$(curl -s -m 10 -o /dev/null -w "%{http_code}" https://jm-admin-preprod.qiko.ai/ || echo 000)
+            echo "status=$CODE"
+            if [[ "$CODE" == "200" ]] && grep -q "${{ steps.asset.outputs.index_js }}" <<< "$BODY"; then
+              ok=true; break
+            fi
+            sleep 10
+          done
+          if [[ "$ok" != "true" ]]; then
+            echo "::error::preprod admin is not serving the expected build (${{ steps.asset.outputs.index_js }})"
+            exit 1
+          fi
+
+      - name: Record verified preprod SHA
+        run: aws ssm put-parameter --name /qiko-deploy/joseph-mews-frontend/preprod/DEPLOYED_SHA --type String --value "${{ github.sha }}" --overwrite
+
+      - name: Report controlled failure
+        if: failure()
+        run: |
+          echo "::error::Preprod admin deploy failed. Do not start rollback until the SSM command is terminal."
+          echo "Use a reviewed SHA-addressed artifact for rollback."

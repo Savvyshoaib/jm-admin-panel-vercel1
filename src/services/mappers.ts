@@ -322,6 +322,7 @@ export function mapOwnership(raw: Record<string, unknown>): PortfolioOwnership {
       return n > 0 ? n : null;
     })(),
     units,
+    createdAt: str(raw.createdAt ?? raw.created_at) || undefined,
   };
 }
 

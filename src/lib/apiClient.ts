@@ -156,13 +156,42 @@ function buildQuery(query?: RequestOptions["query"]): string {
 function extractErrorMessage(parsed: unknown, status: number): string {
   if (typeof parsed === "object" && parsed) {
     const obj = parsed as Record<string, unknown>;
-    if (typeof obj.message === "string") return obj.message;
-    if (typeof obj.error === "string") return obj.error;
     // Laravel validation: { message, errors: { field: [..] } }
     if (obj.errors && typeof obj.errors === "object") {
-      const first = Object.values(obj.errors as Record<string, string[]>)[0];
-      if (Array.isArray(first) && typeof first[0] === "string") return first[0];
+      const parts: string[] = [];
+      for (const [field, value] of Object.entries(
+        obj.errors as Record<string, unknown>,
+      )) {
+        if (Array.isArray(value) && value.length) {
+          parts.push(`${field}: ${String(value[0])}`);
+        } else if (typeof value === "string" && value) {
+          parts.push(`${field}: ${value}`);
+        }
+      }
+      if (parts.length) return parts.join(" · ");
     }
+    // FastAPI / Qiko: { detail: "..." } or { detail: [{ loc, msg }] }
+    if (typeof obj.detail === "string" && obj.detail.trim()) {
+      return obj.detail.trim();
+    }
+    if (Array.isArray(obj.detail) && obj.detail.length) {
+      const parts = obj.detail.map((row) => {
+        if (typeof row === "string") return row;
+        if (row && typeof row === "object") {
+          const item = row as Record<string, unknown>;
+          const msg = typeof item.msg === "string" ? item.msg : "";
+          const loc = Array.isArray(item.loc)
+            ? item.loc.filter((p) => p !== "body").join(".")
+            : "";
+          if (msg && loc) return `${loc}: ${msg}`;
+          if (msg) return msg;
+        }
+        return "";
+      }).filter(Boolean);
+      if (parts.length) return parts.join(" · ");
+    }
+    if (typeof obj.message === "string" && obj.message) return obj.message;
+    if (typeof obj.error === "string" && obj.error) return obj.error;
   }
   return `Request failed (${status})`;
 }
@@ -235,7 +264,11 @@ type FormRequestOptions = {
   auth?: boolean;
 };
 
-/** Multipart/form-data request — do not set Content-Type (browser sets boundary). */
+/**
+ * Multipart/form-data request.
+ * Never set Content-Type manually — the browser must add the boundary:
+ * `multipart/form-data; boundary=----...`
+ */
 export async function apiFormRequest<T>(
   path: string,
   options: FormRequestOptions,
@@ -245,6 +278,9 @@ export async function apiFormRequest<T>(
       "API base URL is not configured. Set VITE_API_BASE_URL in your environment.",
       0,
     );
+  }
+  if (!(options.formData instanceof FormData)) {
+    throw new ApiError("Multipart upload requires a FormData body.", 0);
   }
 
   const base = getApiBaseUrl();
@@ -259,14 +295,20 @@ export async function apiFormRequest<T>(
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const url = `${base}${normalizedPath}${buildQuery(query)}`;
 
+  // Strip any Content-Type so fetch can set multipart + boundary itself.
+  const safeHeaders: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (token) safeHeaders.Authorization = `Bearer ${token}`;
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === "content-type") continue;
+    safeHeaders[key] = value;
+  }
+
   const res = await fetch(url, {
     method,
     cache: "no-store",
-    headers: {
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
+    headers: safeHeaders,
     body: formData,
   });
 

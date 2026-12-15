@@ -1,53 +1,81 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "wouter";
 import {
   AlertTriangle,
   ArrowLeft,
-  ArrowRight,
+  BookOpen,
   CalendarClock,
+  CheckCircle2,
+  CircleDashed,
   Copy,
   HandHelping,
   Link2,
+  Loader2,
   Mail,
   MapPin,
-  MessageCircle,
   Phone,
-  ShieldCheck,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/admin/EmptyState";
+import { AgentsPageSkeleton } from "@/components/whatsapp/AgentsPageSkeleton";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { DemoDataBadge } from "@/components/whatsapp/DemoDataBadge";
-import { InteraktPill } from "@/components/whatsapp/InteraktPill";
+import { AutomationBadge } from "@/components/whatsapp/AutomationBadge";
 import { LeadChatThread } from "@/components/whatsapp/LeadChatThread";
 import { LeadStatusBadge } from "@/components/whatsapp/LeadStatusBadge";
-import {
-  INTERAKT_CONNECTED,
-  exceptionsForLead,
-  getLeadById,
-  getMessagesForLead,
-  knownMissingAnswers,
-  leadInitials,
-  leadRecentEvents,
-  type InterestLevel,
-  type WhatsAppLead,
+import { DateTimePicker } from "@/components/ui/date-time-picker";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/contexts/AuthContext";
+import type {
+  KnowledgeDocument,
+  WhatsAppLead,
+  WhatsAppThreadMessage,
+  WhatsAppWebinar,
 } from "@/data/whatsappWorkerMock";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { ApiError } from "@/lib/apiClient";
+import { formatCurrency } from "@/lib/format";
+import { readConversation } from "@/lib/whatsappIntelligence";
+import { campaignLink } from "@/lib/whatsappCampaigns";
+import { recordExecutionObservation } from "@/lib/whatsappGovernance";
+import { addWorkerNote, useReviewGuidance } from "@/lib/whatsappWorkerConfig";
+import {
+  automationMode,
+  formatUkDateTime,
+  useNow,
+  useReplySla,
+} from "@/lib/whatsappOps";
 import { cn } from "@/lib/utils";
+import {
+  bookWhatsAppLead,
+  toAwareBookingIso,
+  WHATSAPP_BOOKING_REFERENCE_RE,
+  fetchKnowledgeDocuments,
+  fetchWhatsAppLead,
+  fetchWhatsAppLeadMessages,
+  fetchWhatsAppWebinars,
+  handoffWhatsAppLead,
+  leadInitialsFromName,
+  leadTeaserText,
+  resumeWhatsAppLeadHandoff,
+} from "@/services/whatsappApi";
+import { useWhatsAppChannelStatus } from "@/services/whatsappChannelStatus";
 
 function copyText(label: string, value: string) {
   void navigator.clipboard.writeText(value).then(
     () => toast.success(`${label} copied`),
     () => toast.error(`Could not copy ${label.toLowerCase()}`),
   );
+}
+
+function errorMessage(err: unknown, fallback: string) {
+  return err instanceof ApiError
+    ? err.message
+    : err instanceof Error
+      ? err.message
+      : fallback;
 }
 
 function recommendedAction(lead: WhatsAppLead): {
@@ -58,7 +86,7 @@ function recommendedAction(lead: WhatsAppLead): {
   if (lead.optedOut) {
     return {
       title: "Do not message on WhatsApp",
-      detail: "This lead opted out. Keep the record for CRM only — no resume.",
+      detail: "This lead opted out. Keep the record for CRM only - no resume.",
       cta: "Open lead pool",
     };
   }
@@ -66,21 +94,21 @@ function recommendedAction(lead: WhatsAppLead): {
     return {
       title: "Correct invalid booking link",
       detail: lead.bookingEvidence ?? "Booking link failed. Use authorised correction.",
-      cta: "Fix booking link",
+      cta: "Request human handoff",
     };
   }
   if (lead.ownerStatus === "missing" || lead.ownerStatus === "ambiguous") {
     return {
       title: "Resolve owner routing",
       detail: `Owner is ${lead.ownerStatus}. Assign a single authorised owner before outreach.`,
-      cta: "Assign owner",
+      cta: "Request human handoff",
     };
   }
   if (lead.handoffState === "pending" || lead.status === "Human Handoff") {
     return {
       title: "Accept the handoff",
       detail: "Automation is paused. Resume only if you are authorised.",
-      cta: "Accept handoff",
+      cta: "Resume automation",
     };
   }
   if (lead.handoffState === "failed") {
@@ -92,85 +120,94 @@ function recommendedAction(lead: WhatsAppLead): {
   }
   if (lead.status === "Link Sent" || lead.bookingState === "link_sent") {
     return {
-      title: "Await booking — do not mark booked",
+      title: "Await booking - do not mark booked",
       detail: "Link sent is not verified booked. Wait for calendar evidence.",
-      cta: "View booking evidence",
+      cta: "Request human handoff",
     };
   }
   if (lead.status === "Awaiting Booking" || lead.bookingState === "awaiting") {
     return {
       title: "Awaiting verified booking",
       detail: "Link opened; calendar not confirmed. Keep distinct from verified booked.",
-      cta: "Check calendar",
+      cta: "Request human handoff",
     };
   }
   if (lead.status === "Verified Booked" || lead.bookingState === "verified") {
     return {
       title: "Verified booked",
       detail: lead.bookingEvidence ?? "Consultation confirmed with evidence.",
-      cta: "Open profile notes",
+      cta: "Request human handoff",
     };
   }
   if (lead.status === "High Intent" || lead.readiness === "Ready Now") {
     return {
       title: "Push toward consultation",
-      detail: `Interest is ${lead.interest.toLowerCase()}. Share ${lead.assignedRep}'s booking path — mark link sent only after send.`,
-      cta: "Follow up now",
+      detail: `Interest is ${lead.interest.toLowerCase()}. Share ${lead.assignedRep}'s booking path - mark link sent only after send.`,
+      cta: "Request human handoff",
     };
   }
   if (lead.status === "Not Contacted" || lead.status === "New") {
     return {
       title: "Start qualification",
       detail: "No outreach yet. Send the approved opener and skip questions already known.",
-      cta: "Mark contacted",
+      cta: "Request human handoff",
     };
   }
   if (lead.status === "No Response") {
     return {
       title: "Nurture, don't chase",
       detail: "No reply after the first opener. Keep on a light cadence until they re-engage.",
-      cta: "Move to nurture",
+      cta: "Request human handoff",
     };
   }
   return {
     title: "Continue qualification",
-    detail: lead.conversationSummary,
-    cta: "Follow up",
+    detail: leadTeaserText(lead),
+    cta: "Request human handoff",
   };
 }
 
-function interestTone(level: InterestLevel) {
-  if (level === "High") return "text-primary";
-  if (level === "Low") return "text-muted-foreground";
-  return "text-foreground";
-}
-
-function Field({
-  label,
-  value,
-  hint,
-  missing,
+function SideSection({
+  title,
+  children,
 }: {
-  label: string;
-  value: React.ReactNode;
-  hint?: string;
-  missing?: boolean;
+  title?: string;
+  children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 space-y-1">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+    <section className="space-y-3 border-b border-white/6 py-4 last:border-b-0">
+      {title ? (
+        <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          {title}
+        </h3>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+function StatusTile({
+  label,
+  value,
+  good,
+}: {
+  label: string;
+  value: string;
+  good: boolean;
+}) {
+  return (
+    <div className="rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/8">
+      <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
         {label}
-        {missing ? " · missing" : ""}
       </p>
-      <div
+      <p
         className={cn(
-          "text-sm font-medium",
-          missing ? "text-muted-foreground italic" : "text-foreground",
+          "mt-0.5 text-sm font-medium",
+          good ? "text-foreground" : "text-destructive",
         )}
       >
-        {value || "—"}
-      </div>
-      {hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
+        {value}
+      </p>
     </div>
   );
 }
@@ -222,15 +259,173 @@ function CopyRow({
 
 export function WhatsAppLeadDetailPage() {
   const params = useParams<{ id: string }>();
-  const lead = params.id ? getLeadById(params.id) : undefined;
-  const [chatOpen, setChatOpen] = useState(false);
-  const [resumed, setResumed] = useState(false);
+  const leadId = params.id ?? "";
+  const { can } = useAuth();
+  const canEditWorker = can("edit", "whatsapp_worker");
+  const [guidance] = useReviewGuidance();
+  const [lead, setLead] = useState<WhatsAppLead | null>(null);
+  const [messages, setMessages] = useState<WhatsAppThreadMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sideTab, setSideTab] = useState("next");
+  const [pendingAction, setPendingAction] = useState<
+    "handoff" | "resume" | "booking" | null
+  >(null);
+  const [bookingAt, setBookingAt] = useState("");
+  const [bookingReference, setBookingReference] = useState("");
+  const [bookingOwner, setBookingOwner] = useState("");
+  const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocument[]>([]);
+  const [webinars, setWebinars] = useState<WhatsAppWebinar[]>([]);
+  const [contextReady, setContextReady] = useState(false);
+  const [slaMinutes] = useReplySla();
+  const now = useNow();
+  const { status: channel } = useWhatsAppChannelStatus();
+  const [noteChange, setNoteChange] = useState("");
 
-  if (!lead) {
+  const load = useCallback(async () => {
+    if (!leadId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [leadRes, messagesRes] = await Promise.all([
+        fetchWhatsAppLead(leadId),
+        fetchWhatsAppLeadMessages(leadId, { limit: 100, offset: 0 }),
+      ]);
+      setLead(leadRes.lead);
+      setMessages(messagesRes.items);
+      if (leadRes.lead) {
+        setBookingOwner((current) => current || leadRes.lead?.assignedRep || "");
+        setBookingAt((current) => {
+          if (current) return current;
+          const local = new Date();
+          local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+          return local.toISOString().slice(0, 16);
+        });
+      }
+    } catch (err) {
+      const message = errorMessage(err, "Unable to load WhatsApp lead.");
+      setError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  }, [leadId]);
+
+  const refreshLead = useCallback(async () => {
+    if (!leadId) return;
+    const result = await fetchWhatsAppLead(leadId);
+    setLead(result.lead);
+  }, [leadId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setContextReady(false);
+    void Promise.all([
+      fetchKnowledgeDocuments().catch(() => ({ items: [] as KnowledgeDocument[] })),
+      fetchWhatsAppWebinars({ limit: 50, offset: 0 }).catch(() => ({
+        items: [] as WhatsAppWebinar[],
+      })),
+    ]).then(([docs, webinarRes]) => {
+      if (cancelled) return;
+      setKnowledgeDocs(docs.items);
+      setWebinars(webinarRes.items);
+      setContextReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [leadId]);
+
+  useEffect(() => {
+    const id = lead?.id;
+    if (!id) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("chat") !== "1") return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`wa-reply-${id}`);
+      el?.scrollIntoView({ block: "center" });
+      el?.focus();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [lead?.id]);
+
+  const insight = useMemo(
+    () =>
+      lead
+        ? readConversation({
+            lead,
+            messages,
+            documents: knowledgeDocs,
+            webinars,
+            slaMinutes,
+            now,
+            channelConnected: channel ? channel.connected : null,
+            guidance,
+          })
+        : null,
+    [lead, messages, knowledgeDocs, webinars, slaMinutes, now, channel, guidance],
+  );
+
+  const observationMessageId = messages.reduce<string | null>((found, message) => {
+    if (message.role === "lead" && message.body.trim()) return message.id;
+    return found;
+  }, null);
+
+  useEffect(() => {
+    if (!lead || !insight || !contextReady) return;
+    const message = [...messages]
+      .reverse()
+      .find((row) => row.role === "lead" && row.body.trim());
+    const first = lead.name.trim().split(/\s+/)[0] ?? "";
+    recordExecutionObservation({
+      leadId: lead.id,
+      messageId: message?.id ?? null,
+      messageAt: message?.at || null,
+      intent: insight.scenario,
+      state: automationMode(lead),
+      decision: insight.title,
+      keepAutomation: insight.keepAutomation,
+      knowledgeRefs: insight.knowledgeRefs,
+      response: insight.reply,
+      redactNames: [lead.name, first],
+    });
+  }, [
+    lead,
+    insight,
+    messages,
+    observationMessageId,
+    contextReady,
+  ]);
+
+  const action = useMemo(() => (lead ? recommendedAction(lead) : null), [lead]);
+
+  if (loading) {
+    return <AgentsPageSkeleton variant="lead-detail" />;
+  }
+
+  if (error) {
+    return (
+      <EmptyState
+        title="Could not load lead"
+        description={error}
+        action={
+          <Button className="rounded-xl" onClick={() => void load()}>
+            Retry
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (!lead || !action) {
     return (
       <EmptyState
         title="Lead not found"
-        description="This lead is not in the demo pool."
+        description="This lead was not returned by the WhatsApp API."
         action={
           <Button asChild className="rounded-xl">
             <Link href="/whatsapp/leads">Back to leads</Link>
@@ -240,564 +435,655 @@ export function WhatsAppLeadDetailPage() {
     );
   }
 
-  const action = recommendedAction(lead);
-  const messages = getMessagesForLead(lead.id);
   const budget =
     lead.budget != null ? formatCurrency(lead.budget) : "Budget TBC";
-  const paused =
-    (lead.handoffRequested || lead.optedOut || lead.handoffState === "pending") &&
-    !resumed;
-  const answers = knownMissingAnswers(lead);
-  const exceptions = exceptionsForLead(lead.id);
-  const events = leadRecentEvents[lead.id] ?? [];
+  const mode = automationMode(lead);
   const automationPaused =
-    !resumed &&
-    (lead.handoffRequested ||
-      lead.handoffState === "pending" ||
-      lead.handoffState === "failed" ||
-      lead.optedOut);
+    lead.handoffRequested ||
+    lead.handoffState === "pending" ||
+    lead.handoffState === "failed" ||
+    lead.status === "Human Handoff" ||
+    lead.optedOut;
+  const hasBlockingException =
+    lead.ownerStatus === "missing" ||
+    lead.ownerStatus === "ambiguous" ||
+    lead.bookingState === "invalid_link";
+  // Resume after handoff unless opted out / hard exception. Prefer API flag when true.
+  const canResume =
+    automationPaused &&
+    !lead.optedOut &&
+    (lead.canResumeAutomation ||
+      ((lead.handoffState === "pending" ||
+        lead.status === "Human Handoff" ||
+        lead.handoffRequested) &&
+        !hasBlockingException));
+  const isMutating = pendingAction != null;
 
-  const onPrimary = () => {
+  const requestHandoff = async () => {
     if (lead.optedOut) return;
-    if (lead.bookingState === "invalid_link" && lead.canResumeAutomation) {
-      toast.success("Booking link correction queued (demo — authorised).");
-      return;
+    setPendingAction("handoff");
+    try {
+      const result = await handoffWhatsAppLead(
+        lead.id,
+        insight?.title || action.title,
+      );
+      toast.success(result.message);
+      if (result.lead) setLead(result.lead);
+      await refreshLead();
+    } catch (err) {
+      toast.error(errorMessage(err, "Unable to request handoff."));
+    } finally {
+      setPendingAction(null);
     }
-    if (
-      (lead.ownerStatus === "missing" || lead.ownerStatus === "ambiguous") &&
-      exceptions.some((e) => e.authorisedCorrection)
-    ) {
-      toast.success("Owner assignment correction opened (demo).");
-      return;
-    }
-    if (lead.handoffRequested || lead.status === "Human Handoff") {
-      if (!lead.canResumeAutomation) {
-        toast.error("Resume not authorised for this handoff.");
-        return;
-      }
-      setResumed(true);
-      toast.success("Handoff accepted — automation may resume (demo).");
-      return;
-    }
-    toast.success("Follow-up noted (demo — no API call).");
   };
 
-  return (
-    <div className="space-y-5">
-      <nav
-        className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
-        aria-label="Breadcrumb"
-      >
-        <Link href="/whatsapp" className="hover:text-foreground">
-          WhatsApp
-        </Link>
-        <span className="opacity-40" aria-hidden>
-          /
-        </span>
-        <Link href="/whatsapp/leads" className="hover:text-foreground">
-          Leads
-        </Link>
-        <span className="opacity-40" aria-hidden>
-          /
-        </span>
-        <span className="text-foreground/80">{lead.name}</span>
-        <DemoDataBadge className="ml-2" />
-      </nav>
+  const resumeHandoff = async () => {
+    if (!canResume) {
+      toast.error("Resume is not authorised for this handoff.");
+      return;
+    }
+    setPendingAction("resume");
+    try {
+      const result = await resumeWhatsAppLeadHandoff(lead.id);
+      toast.success(result.message);
+      if (result.lead) setLead(result.lead);
+      await refreshLead();
+    } catch (err) {
+      toast.error(errorMessage(err, "Unable to resume automation."));
+    } finally {
+      setPendingAction(null);
+    }
+  };
 
-      <section className="glass-panel overflow-hidden rounded-2xl ring-1 ring-white/8">
-        <div className="flex flex-col gap-4 p-5 sm:gap-5 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 flex-1 items-start gap-4">
-            <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/15 font-serif text-lg font-medium text-primary ring-1 ring-primary/25">
-              {leadInitials(lead.name)}
+  const recordBooking = async () => {
+    const reference = bookingReference.trim();
+    if (!bookingAt) {
+      toast.error("Booked at is required.");
+      return;
+    }
+    if (!reference) {
+      toast.error("Reference is required (e.g. cal-evt-123).");
+      return;
+    }
+    if (!WHATSAPP_BOOKING_REFERENCE_RE.test(reference)) {
+      toast.error(
+        "Reference must use only letters, digits, and . _ : - (no spaces).",
+      );
+      return;
+    }
+    const bookedAt = toAwareBookingIso(bookingAt);
+    if (!bookedAt) {
+      toast.error("Booked at must be a valid date and time.");
+      return;
+    }
+    if (new Date(bookedAt).getTime() > Date.now() + 60_000) {
+      toast.error(
+        "Booked at is when they booked — use now/past, not the meeting time.",
+      );
+      return;
+    }
+    setPendingAction("booking");
+    try {
+      const result = await bookWhatsAppLead(lead.id, {
+        bookedAt,
+        reference,
+        owner: bookingOwner.trim() || undefined,
+      });
+      toast.success(result.message);
+      if (result.lead) setLead(result.lead);
+      await refreshLead();
+    } catch (err) {
+      toast.error(errorMessage(err, "Unable to record booking."));
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const campaign = campaignLink(lead, webinars);
+  const campaignHref =
+    campaign.href ??
+    `/whatsapp/campaigns?campaign=${encodeURIComponent(campaign.key)}`;
+
+  const attention: { title: string; detail: string }[] = [];
+  if (lead.optedOut) {
+    attention.push({
+      title: "Opt-out",
+      detail: "No reply, and Joe cannot be handed this chat.",
+    });
+  }
+  if (lead.ownerStatus === "missing" || lead.ownerStatus === "ambiguous") {
+    attention.push({
+      title: `Owner ${lead.ownerStatus.replace(/_/g, " ")}`,
+      detail: lead.conflictReason || "Assign one owner before outreach.",
+    });
+  }
+  if (lead.bookingState === "invalid_link") {
+    attention.push({
+      title: "Invalid booking link",
+      detail: lead.bookingEvidence || "The booking link needs a correction.",
+    });
+  }
+  if (lead.handoffState === "failed") {
+    attention.push({
+      title: "Handoff failed",
+      detail: "Retry after the owner or link is corrected.",
+    });
+  }
+  if (lead.hasConflict) {
+    attention.push({
+      title: "Routing conflict",
+      detail: lead.conflictReason || "This lead has a routing conflict.",
+    });
+  }
+  const inControl = mode === "human" || mode === "paused";
+
+  const qualification: { label: string; value: ReactNode; known: boolean }[] = [
+    {
+      label: "Market",
+      value: lead.market || "-",
+      known: Boolean(lead.market) && lead.market !== "Undecided",
+    },
+    { label: "Budget", value: budget, known: lead.budget != null },
+    {
+      label: "Funding",
+      value: lead.funding || "-",
+      known: Boolean(lead.funding) && lead.funding !== "Unknown",
+    },
+    {
+      label: "Timeline",
+      value: lead.timeline || "-",
+      known: Boolean(lead.timeline) && lead.timeline !== "Unknown",
+    },
+    {
+      label: "Locations",
+      value: lead.preferredLocations.length ? (
+        <span className="inline-flex flex-wrap justify-end gap-1">
+          {lead.preferredLocations.map((loc) => (
+            <span
+              key={loc}
+              className="inline-flex items-center gap-1 rounded-md bg-white/5 px-1.5 py-0.5 text-xs ring-1 ring-white/10"
+            >
+              <MapPin className="size-3 text-primary" aria-hidden />
+              {loc}
             </span>
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-serif text-2xl font-medium tracking-tight sm:text-[1.75rem]">
-                  {lead.name}
-                </h1>
-                <LeadStatusBadge status={lead.status} />
-                <InteraktPill connected={INTERAKT_CONNECTED} />
-              </div>
-              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                {lead.conversationSummary}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <span className="rounded-lg bg-white/5 px-2 py-1 text-[11px] ring-1 ring-white/10">
-                  {lead.market}
-                </span>
-                <span className="rounded-lg bg-white/5 px-2 py-1 text-[11px] ring-1 ring-white/10">
-                  {budget}
-                </span>
-                <span
-                  className={cn(
-                    "rounded-lg bg-white/5 px-2 py-1 text-[11px] ring-1 ring-white/10",
-                    interestTone(lead.interest),
-                  )}
-                >
-                  {lead.interest} interest
-                </span>
-                <span className="rounded-lg bg-white/5 px-2 py-1 text-[11px] capitalize ring-1 ring-white/10">
-                  {lead.completeness} data
-                </span>
-                {lead.inbound ? (
-                  <span className="rounded-lg bg-primary/10 px-2 py-1 text-[11px] text-primary ring-1 ring-primary/20">
-                    Inbound
-                  </span>
-                ) : null}
-                {lead.hasConflict ? (
-                  <span className="rounded-lg bg-destructive/15 px-2 py-1 text-[11px] text-destructive ring-1 ring-destructive/25">
-                    Conflict
-                  </span>
-                ) : null}
-                {lead.whatsappConsent ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-[11px] text-primary ring-1 ring-primary/20">
-                    <ShieldCheck className="size-3" />
-                    WhatsApp eligible
-                  </span>
-                ) : (
-                  <span className="rounded-lg bg-destructive/15 px-2 py-1 text-[11px] text-destructive ring-1 ring-destructive/25">
-                    No WhatsApp consent
-                  </span>
-                )}
-                {lead.optedOut ? (
-                  <span className="rounded-lg bg-destructive/15 px-2 py-1 text-[11px] text-destructive ring-1 ring-destructive/25">
-                    Opted out
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          </div>
+          ))}
+        </span>
+      ) : (
+        "-"
+      ),
+      known: lead.preferredLocations.length > 0,
+    },
+    {
+      label: "Readiness",
+      value: lead.readiness,
+      known: lead.readiness !== "Unknown",
+    },
+    {
+      label: "Interest",
+      value: lead.interest,
+      known: lead.interest !== "Unknown",
+    },
+  ];
 
-          <div className="flex shrink-0 flex-nowrap items-center justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0 whitespace-nowrap rounded-xl"
-              asChild
-            >
-              <Link href="/whatsapp/leads">
-                <ArrowLeft className="size-3.5" />
-                Back to leads
-              </Link>
-            </Button>
-            <Button
-              size="sm"
-              className="shrink-0 whitespace-nowrap rounded-xl"
-              disabled={lead.optedOut}
-              onClick={onPrimary}
-            >
-              {paused && !lead.optedOut ? (
-                <HandHelping className="size-3.5" />
-              ) : (
-                <Sparkles className="size-3.5" />
-              )}
-              {action.cta}
-            </Button>
-          </div>
-        </div>
+  const timeline: {
+    icon: typeof Mail;
+    title: string;
+    detail: string;
+    tone: "primary" | "muted";
+  }[] = [
+    {
+      icon: Link2,
+      title: `Booking · ${lead.bookingState.replace(/_/g, " ")}`,
+      detail:
+        lead.bookingEvidence ?? "No booking evidence. Contacted alone is not booked.",
+      tone: lead.bookingState === "verified" ? "primary" : "muted",
+    },
+    {
+      icon: HandHelping,
+      title: `Handoff · ${lead.handoffState}`,
+      detail:
+        lead.handoffState === "none"
+          ? "Not requested"
+          : lead.handoffState === "pending"
+            ? "Pending. Joe will not auto-reply."
+            : lead.handoffState === "failed"
+              ? "Failed. Correction required."
+              : "A person accepted the chat.",
+      tone: lead.handoffState === "pending" ? "primary" : "muted",
+    },
+    {
+      icon: UserRound,
+      title: `Owner · ${lead.ownerStatus.replace(/_/g, " ")}`,
+      detail: lead.ownerName ?? "No owner assigned",
+      tone: "muted",
+    },
+    {
+      icon: CalendarClock,
+      title: "Last activity",
+      detail: `Contacted ${
+        lead.lastContactedAt ? formatUkDateTime(lead.lastContactedAt) : "-"
+      } · Reply ${
+        lead.lastResponseAt ? formatUkDateTime(lead.lastResponseAt) : "-"
+      }`,
+      tone: "muted",
+    },
+  ];
 
-        <div className="grid gap-px border-t border-white/8 bg-white/5 sm:grid-cols-4">
-          <div className="bg-background/40 px-5 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Owner
-            </p>
-            <p className="mt-1 truncate text-sm font-medium leading-5">
-              {lead.ownerName ?? "Unassigned"} · {lead.ownerStatus.replace(/_/g, " ")}
-            </p>
-          </div>
-          <div className="bg-background/40 px-5 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Source
-            </p>
-            <p className="mt-1 truncate text-sm font-medium leading-5">
-              {lead.source}
-            </p>
-          </div>
-          <div className="bg-background/40 px-5 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Last response
-            </p>
-            <p className="mt-1 truncate text-sm font-medium leading-5">
-              {lead.lastResponseAt
-                ? formatDateTime(lead.lastResponseAt)
-                : "No reply yet"}
-            </p>
-          </div>
-          <div className="bg-background/40 px-5 py-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Booking
-            </p>
-            <p className="mt-1 truncate text-sm font-medium leading-5 capitalize">
-              {lead.bookingState.replace(/_/g, " ")}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {automationPaused ? (
-        <section
-          className={cn(
-            "glass-panel space-y-2 rounded-2xl p-4 ring-1",
-            lead.optedOut ? "ring-destructive/35" : "ring-amber-500/30",
-          )}
-          role="status"
+  return (
+    <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+      <header className="glass-panel flex shrink-0 flex-wrap items-center gap-3 rounded-2xl px-3 py-2.5 ring-1 ring-white/8 sm:px-4">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 shrink-0 rounded-xl text-muted-foreground"
+          aria-label="Back to leads"
+          asChild
         >
-          <p className="text-sm font-medium">
-            {lead.optedOut
-              ? "Opt-out — automation permanently blocked"
-              : "Human takeover — automation paused"}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {lead.optedOut
-              ? "Opt-out is non-overridable. No resume or outbound WhatsApp."
-              : lead.canResumeAutomation
-                ? "Resume only via authorised control below. Link Sent stays distinct from Verified Booked."
-                : "Resume is not supported for this lead until owner/link is corrected."}
-          </p>
-        </section>
-      ) : null}
-
-      {exceptions.length > 0 ? (
-        <section className="glass-panel space-y-3 rounded-2xl p-5 ring-1 ring-destructive/25">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="size-4 text-destructive" />
-            <p className="label-eyebrow">Exceptions</p>
+          <Link href="/whatsapp/leads">
+            <ArrowLeft className="size-4" />
+          </Link>
+        </Button>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary ring-1 ring-primary/20">
+          {leadInitialsFromName(lead.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h1 className="min-w-0 truncate font-serif text-xl font-medium tracking-tight">
+              {lead.name}
+            </h1>
+            <LeadStatusBadge status={lead.status} />
+            <AutomationBadge mode={mode} />
           </div>
-          <ul className="space-y-2">
-            {exceptions.map((ex) => (
-              <li
-                key={ex.id}
-                className="rounded-xl bg-white/4 px-3 py-2.5 ring-1 ring-white/8"
-              >
-                <p className="text-sm font-medium">{ex.title}</p>
-                <p className="text-xs text-muted-foreground">{ex.detail}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Evidence: {ex.evidence}
-                  {ex.authorisedCorrection
-                    ? " · Authorised correction route available"
-                    : " · Resume blocked"}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            {lead.phone || "No phone"} · {lead.ownerName ?? "Unassigned"} ·{" "}
+            {lead.market} · {budget} ·{" "}
+            <Link href={campaignHref} className="hover:text-primary">
+              {campaign.label}
+            </Link>
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {lead.phone ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-xl text-muted-foreground"
+              aria-label="Copy phone"
+              title="Copy phone"
+              onClick={() => copyText("Phone", lead.phone)}
+            >
+              <Phone className="size-3.5" />
+            </Button>
+          ) : null}
+          {lead.email ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-xl text-muted-foreground"
+              aria-label="Copy email"
+              title="Copy email"
+              onClick={() => copyText("Email", lead.email)}
+            >
+              <Mail className="size-3.5" />
+            </Button>
+          ) : null}
+        </div>
+      </header>
+
+      {attention.length > 0 ? (
+        <ul className="flex shrink-0 flex-col gap-1.5" role="status">
+          {attention.map((item) => (
+            <li
+              key={item.title}
+              className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-950 ring-1 ring-amber-500/25 dark:text-amber-100"
+            >
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+              <span>
+                <span className="font-medium">{item.title}.</span> {item.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : null}
 
-      {events.length > 0 ? (
-        <section className="glass-panel space-y-3 rounded-2xl p-5 ring-1 ring-white/8">
-          <p className="label-eyebrow">Recent event context</p>
-          <ul className="space-y-3">
-            {events.map((ev) => (
-              <li key={ev.id} className="flex flex-col gap-0.5 sm:flex-row sm:justify-between">
-                <div>
-                  <p className="text-sm font-medium">{ev.label}</p>
-                  <p className="text-xs text-muted-foreground">{ev.detail}</p>
-                </div>
-                <p className="text-[11px] text-muted-foreground shrink-0">
-                  {formatDateTime(ev.at)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="grid items-start gap-4 xl:grid-cols-12">
-        <div className="flex flex-col gap-4 xl:col-span-7">
-          <section className="glass-panel space-y-4 rounded-2xl p-5 ring-1 ring-white/8">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="label-eyebrow">Qualification</p>
-                <p className="mt-1 text-sm text-muted-foreground">{lead.stage}</p>
-              </div>
-              <p className="shrink-0 font-serif text-2xl tabular-nums leading-none text-primary">
-                {lead.qualificationPct}%
-              </p>
-            </div>
-            <div
-              className="h-2 overflow-hidden rounded-full bg-white/8"
-              role="progressbar"
-              aria-valuenow={lead.qualificationPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Qualification progress"
-            >
-              <div
-                className="h-full rounded-full bg-primary transition-[width] duration-700"
-                style={{ width: `${Math.min(100, lead.qualificationPct)}%` }}
-              />
-            </div>
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-              <Field label="Market" value={lead.market} />
-              <Field
-                label="Budget"
-                value={budget}
-                missing={lead.budget == null}
-              />
-              <Field
-                label="Funding"
-                value={lead.funding}
-                missing={lead.funding === "Unknown"}
-              />
-              <Field
-                label="Timeline"
-                value={lead.timeline}
-                missing={lead.timeline === "Unknown"}
-              />
-              <Field
-                label="Locations"
-                missing={lead.preferredLocations.length === 0}
-                value={
-                  lead.preferredLocations.length ? (
-                    <span className="inline-flex flex-wrap items-center gap-1.5">
-                      <MapPin className="size-3.5 text-primary" aria-hidden />
-                      {lead.preferredLocations.map((loc) => (
-                        <span
-                          key={loc}
-                          className="rounded-md bg-white/5 px-1.5 py-0.5 text-xs ring-1 ring-white/10"
-                        >
-                          {loc}
-                        </span>
-                      ))}
-                    </span>
-                  ) : (
-                    "—"
-                  )
-                }
-              />
-              <Field label="Outreach" value={lead.outreachNote} />
-            </dl>
-          </section>
-
-          <section className="glass-panel space-y-3 rounded-2xl p-5 ring-1 ring-white/8">
-            <p className="label-eyebrow">Known vs missing answers</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="mb-2 text-xs font-medium text-foreground">Known</p>
-                <ul className="space-y-1.5">
-                  {answers.known.length === 0 ? (
-                    <li className="text-sm text-muted-foreground">None yet</li>
-                  ) : (
-                    answers.known.map((a) => (
-                      <li key={a.label} className="text-sm">
-                        <span className="text-muted-foreground">{a.label}: </span>
-                        {a.value}
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-              <div>
-                <p className="mb-2 text-xs font-medium text-foreground">Missing</p>
-                <ul className="space-y-1.5">
-                  {answers.missing.length === 0 ? (
-                    <li className="text-sm text-muted-foreground">All covered</li>
-                  ) : (
-                    answers.missing.map((m) => (
-                      <li key={m} className="text-sm text-muted-foreground italic">
-                        {m}
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-            </div>
-            {lead.hasConflict ? (
-              <p className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive ring-1 ring-destructive/20">
-                Conflict: {lead.conflictReason}
-              </p>
-            ) : null}
-          </section>
-
-          <section className="glass-panel space-y-3 rounded-2xl p-5 ring-1 ring-white/8">
-            <p className="label-eyebrow">Evidence Joe is using</p>
-            <p className="text-sm leading-relaxed text-foreground">
-              {lead.profileNotes}
-            </p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {lead.conversationSummary}
-            </p>
-          </section>
-
-          <section className="glass-panel space-y-3 rounded-2xl p-5 ring-1 ring-white/8">
-            <p className="label-eyebrow">Contact</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-stretch">
-              <CopyRow
-                icon={Mail}
-                label="Email"
-                value={lead.email}
-                href={`mailto:${lead.email}`}
-              />
-              <CopyRow
-                icon={Phone}
-                label="WhatsApp / mobile"
-                value={lead.phone}
-                href={`tel:${lead.phone}`}
-              />
-            </div>
-          </section>
-        </div>
-
-        <div className="flex flex-col gap-4 xl:col-span-5">
-          <section
-            className={cn(
-              "glass-panel space-y-3 rounded-2xl p-5 ring-1",
-              paused ? "ring-destructive/30" : "ring-primary/25",
-            )}
-          >
-            <p className="label-eyebrow">Recommended next move</p>
-            <h2 className="font-serif text-xl font-medium leading-snug">
-              {action.title}
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {action.detail}
-            </p>
-            <Button
-              className="w-full rounded-xl"
-              disabled={lead.optedOut}
-              onClick={onPrimary}
-            >
-              {action.cta}
-              <ArrowRight className="size-3.5" />
-            </Button>
-            {lead.canResumeAutomation && !lead.optedOut ? (
-              <Button
-                variant="outline"
-                className="w-full rounded-xl"
-                onClick={() => {
-                  setResumed(true);
-                  toast.success("Authorised resume applied (demo).");
-                }}
-              >
-                Authorised resume automation
-              </Button>
-            ) : null}
-            {!lead.canResumeAutomation &&
-            !lead.optedOut &&
-            automationPaused ? (
-              <p className="text-center text-[11px] text-muted-foreground">
-                Resume not supported until exception is corrected.
-              </p>
-            ) : null}
-            {lead.optedOut ? (
-              <Button variant="outline" className="w-full rounded-xl" asChild>
-                <Link href="/whatsapp/leads">Return to lead pool</Link>
-              </Button>
-            ) : null}
-          </section>
-
-          <section className="glass-panel space-y-4 rounded-2xl p-5 ring-1 ring-white/8">
-            <p className="label-eyebrow">Booking & handoff evidence</p>
-            <ol className="space-y-3">
-              <li className="flex items-start gap-3">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
-                  <Link2 className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium capitalize">
-                    Booking: {lead.bookingState.replace(/_/g, " ")}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {lead.bookingEvidence ??
-                      "No booking evidence — contacted alone is not booked"}
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/6 text-muted-foreground">
-                  <HandHelping className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium capitalize">
-                    Handoff: {lead.handoffState}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {lead.handoffState === "none"
-                      ? "Not requested"
-                      : lead.handoffState === "pending"
-                        ? "Pending — Joe will not auto-reply"
-                        : lead.handoffState === "failed"
-                          ? "Failed — correction required"
-                          : "Success — human accepted"}
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/6 text-muted-foreground">
-                  <UserRound className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium capitalize">
-                    Owner: {lead.ownerStatus.replace(/_/g, " ")}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {lead.ownerName ?? "No owner assigned"}
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/6 text-muted-foreground">
-                  <CalendarClock className="size-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">Timestamps</p>
-                  <p className="text-xs text-muted-foreground">
-                    Contacted:{" "}
-                    {lead.lastContactedAt
-                      ? formatDateTime(lead.lastContactedAt)
-                      : "—"}{" "}
-                    · Response:{" "}
-                    {lead.lastResponseAt
-                      ? formatDateTime(lead.lastResponseAt)
-                      : "—"}
-                  </p>
-                </div>
-              </li>
-            </ol>
-            <Button
-              variant="outline"
-              className="w-full rounded-xl"
-              onClick={() => setChatOpen(true)}
-            >
-              <MessageCircle className="size-3.5" />
-              WhatsApp conversation
-            </Button>
-          </section>
-
-          <section className="glass-panel grid grid-cols-2 gap-x-4 gap-y-1 rounded-2xl p-5 ring-1 ring-white/8">
-            <Field
-              label="Consent"
-              value={lead.whatsappConsent ? "Yes" : "No"}
-              hint="WhatsApp eligibility"
-            />
-            <Field
-              label="Opt-out"
-              value={lead.optedOut ? "Yes" : "No"}
-              hint="Blocks outbound + resume"
-            />
-          </section>
-        </div>
-      </div>
-
-      <Sheet open={chatOpen} onOpenChange={setChatOpen}>
-        <SheetContent
-          side="right"
-          className="w-full gap-0 p-0 sm:max-w-md md:max-w-lg"
-        >
-          <SheetTitle className="sr-only">
-            WhatsApp conversation with {lead.name}
-          </SheetTitle>
-          <SheetDescription className="sr-only">
-            Message history for {lead.name} on {lead.phone}.
-          </SheetDescription>
+      <div className="grid min-h-0 flex-1 items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:overflow-hidden">
+        <div className="flex min-h-0 flex-col">
           <LeadChatThread
             lead={lead}
             messages={messages}
-            compactHeader
-            className="h-full"
+            live
+            active
+            allowResume={canResume}
+            automationPending={
+              pendingAction === "handoff" || pendingAction === "resume"
+            }
+            className="h-[70vh] min-h-[28rem] lg:h-full lg:min-h-0 lg:max-h-full"
+            onMessagesChange={setMessages}
+            guidance={insight}
+            onPauseJoe={() => void requestHandoff()}
+            onHandBack={() => void resumeHandoff()}
+            onConversationUpdated={() => void refreshLead()}
           />
-        </SheetContent>
-      </Sheet>
+        </div>
+
+        <aside className="glass-panel flex min-h-0 flex-col overflow-hidden rounded-2xl ring-1 ring-white/8">
+          <Tabs
+            value={sideTab}
+            onValueChange={setSideTab}
+            className="flex min-h-0 flex-1 flex-col gap-0"
+          >
+            <div className="shrink-0 border-b border-white/8 p-2">
+              <TabsList className="[&_[data-slot=tabs-list]]:h-9 [&_[data-slot=tabs-list]]:w-full [&_[data-slot=tabs-list]]:bg-transparent">
+                <TabsTrigger value="next" className="h-7 flex-1 text-xs">
+                  Next step
+                </TabsTrigger>
+                <TabsTrigger value="profile" className="h-7 flex-1 text-xs">
+                  Profile
+                </TabsTrigger>
+                <TabsTrigger value="booking" className="h-7 flex-1 text-xs">
+                  Booking
+                </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent
+              value="next"
+              className="jm-scroll mt-0 px-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain"
+            >
+              <SideSection>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      lead.optedOut
+                        ? "bg-destructive"
+                        : inControl
+                          ? "bg-amber-500"
+                          : insight?.keepAutomation
+                            ? "bg-emerald-500"
+                            : "bg-primary",
+                    )}
+                    aria-hidden
+                  />
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    {inControl
+                      ? "You're in control"
+                      : insight?.keepAutomation
+                        ? "Joe can handle this"
+                        : "Needs a person"}
+                  </p>
+                </div>
+                <h2 className="font-serif text-lg font-medium leading-snug">
+                  {insight?.title ?? action.title}
+                </h2>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {inControl
+                    ? "Joe is paused. Use the suggestion in the chat, then hand the conversation back when you are done."
+                    : insight?.why ?? action.detail}
+                </p>
+                {insight?.ownerTask ? (
+                  <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-950 ring-1 ring-amber-500/30 dark:text-amber-100">
+                    {insight.ownerTask}
+                  </p>
+                ) : null}
+                {insight?.limitation ? (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {insight.limitation}
+                  </p>
+                ) : null}
+                {insight?.knowledgeRefs.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {insight.knowledgeRefs.map((ref) => (
+                      <span
+                        key={ref}
+                        className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11px] text-primary ring-1 ring-primary/20"
+                      >
+                        <BookOpen className="size-3" aria-hidden />
+                        {ref}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {!canResume && !lead.optedOut && automationPaused ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    {hasBlockingException
+                      ? "Hand-back stays off until the owner or booking link is corrected."
+                      : lead.handoffState === "failed"
+                        ? "Handoff failed. Retry after the correction."
+                        : "Hand-back is not authorised for this lead yet."}
+                  </p>
+                ) : null}
+              </SideSection>
+
+              {canEditWorker && insight ? (
+                <SideSection title="Outcome note">
+                  <Textarea
+                    id={`wa-worker-note-${lead.id}`}
+                    aria-label="Change for the worker"
+                    className="min-h-20 rounded-xl text-sm"
+                    placeholder="What should change in the rules, knowledge, or review guidance?"
+                    value={noteChange}
+                    onChange={(event) => setNoteChange(event.target.value)}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      Kept here until Pulse is connected.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 rounded-xl"
+                      disabled={!noteChange.trim()}
+                      onClick={() => {
+                        const change = noteChange.trim();
+                        if (!change) return;
+                        addWorkerNote({
+                          leadId: lead.id,
+                          leadName: lead.name,
+                          scenario: insight.title,
+                          observation: insight.why,
+                          change,
+                        });
+                        setNoteChange("");
+                        toast.success(
+                          "Saved for worker review. Joe's automatic replies are unchanged.",
+                        );
+                      }}
+                    >
+                      Save note
+                    </Button>
+                  </div>
+                </SideSection>
+              ) : null}
+
+              {lead.optedOut ? (
+                <SideSection title="After the call">
+                  <Button variant="outline" className="w-full rounded-xl" asChild>
+                    <Link href="/whatsapp/leads">Return to lead pool</Link>
+                  </Button>
+                </SideSection>
+              ) : null}
+            </TabsContent>
+
+            <TabsContent
+              value="profile"
+              className="jm-scroll mt-0 px-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain"
+            >
+              <SideSection title="Qualification">
+                <div className="flex items-end justify-between gap-3">
+                  <p className="text-sm text-muted-foreground">{lead.stage}</p>
+                  <p className="font-serif text-2xl tabular-nums leading-none text-primary">
+                    {lead.qualificationPct}%
+                  </p>
+                </div>
+                <div
+                  className="h-1.5 overflow-hidden rounded-full bg-white/8"
+                  role="progressbar"
+                  aria-valuenow={lead.qualificationPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Qualification progress"
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-700"
+                    style={{ width: `${Math.min(100, lead.qualificationPct)}%` }}
+                  />
+                </div>
+                <dl className="divide-y divide-white/6">
+                  {qualification.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-start justify-between gap-3 py-2"
+                    >
+                      <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+                        {row.known ? (
+                          <CheckCircle2 className="size-3.5 text-primary" aria-hidden />
+                        ) : (
+                          <CircleDashed className="size-3.5" aria-hidden />
+                        )}
+                        {row.label}
+                      </dt>
+                      <dd
+                        className={cn(
+                          "min-w-0 text-right text-sm",
+                          row.known ? "text-foreground" : "italic text-muted-foreground",
+                        )}
+                      >
+                        {row.known ? row.value : "Missing"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </SideSection>
+
+              <SideSection title="Contact">
+                <CopyRow
+                  icon={Mail}
+                  label="Email"
+                  value={lead.email || "No email"}
+                  href={lead.email ? `mailto:${lead.email}` : undefined}
+                />
+                <CopyRow
+                  icon={Phone}
+                  label="WhatsApp / mobile"
+                  value={lead.phone || "No phone"}
+                  href={lead.phone ? `tel:${lead.phone}` : undefined}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <StatusTile
+                    label="WhatsApp consent"
+                    value={lead.whatsappConsent ? "Yes" : "No"}
+                    good={lead.whatsappConsent}
+                  />
+                  <StatusTile
+                    label="Opt-out"
+                    value={lead.optedOut ? "Yes" : "No"}
+                    good={!lead.optedOut}
+                  />
+                </div>
+              </SideSection>
+
+              <SideSection title="Notes Joe is using">
+                <p className="text-sm leading-relaxed text-foreground">
+                  {lead.profileNotes.trim() || "No profile notes yet."}
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {leadTeaserText(lead)}
+                </p>
+              </SideSection>
+            </TabsContent>
+
+            <TabsContent
+              value="booking"
+              className="jm-scroll mt-0 px-4 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain"
+            >
+              <SideSection title="Status">
+                <ol className="space-y-3">
+                  {timeline.map((item) => (
+                    <li key={item.title} className="flex items-start gap-3">
+                      <span
+                        className={cn(
+                          "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg",
+                          item.tone === "primary"
+                            ? "bg-primary/12 text-primary"
+                            : "bg-white/6 text-muted-foreground",
+                        )}
+                      >
+                        <item.icon className="size-3.5" aria-hidden />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium capitalize">{item.title}</p>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {item.detail}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-[11px] text-muted-foreground">Times are UK (London).</p>
+              </SideSection>
+
+              <SideSection title="Record booking">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Booked at is when they booked, not the meeting time. Future
+                  times are rejected.
+                </p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="booking-at" className="text-xs">
+                    Booked at
+                  </Label>
+                  <DateTimePicker
+                    id="booking-at"
+                    value={bookingAt}
+                    onChange={setBookingAt}
+                    placeholder="When they booked"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="booking-ref" className="text-xs">
+                    Reference
+                  </Label>
+                  <Input
+                    id="booking-ref"
+                    className="rounded-xl"
+                    placeholder="cal-evt-123"
+                    value={bookingReference}
+                    onChange={(e) => setBookingReference(e.target.value)}
+                    required
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Letters, digits, and . _ : - only.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="booking-owner" className="text-xs">
+                    Owner
+                  </Label>
+                  <Input
+                    id="booking-owner"
+                    className="rounded-xl"
+                    placeholder={lead.assignedRep}
+                    value={bookingOwner}
+                    onChange={(e) => setBookingOwner(e.target.value)}
+                  />
+                </div>
+                <Button
+                  className="w-full rounded-xl"
+                  disabled={isMutating || lead.optedOut}
+                  onClick={() => void recordBooking()}
+                >
+                  {pendingAction === "booking" ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <CalendarClock className="size-3.5" />
+                  )}
+                  {pendingAction === "booking" ? "Saving…" : "Save booking"}
+                </Button>
+              </SideSection>
+            </TabsContent>
+          </Tabs>
+        </aside>
+      </div>
     </div>
   );
 }

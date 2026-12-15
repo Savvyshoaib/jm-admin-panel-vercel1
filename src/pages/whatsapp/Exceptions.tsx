@@ -3,10 +3,8 @@ import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { Button } from "@/components/ui/button";
-import { DemoDataBadge } from "@/components/whatsapp/DemoDataBadge";
 import { InteraktPill } from "@/components/whatsapp/InteraktPill";
 import {
-  INTERAKT_CONNECTED,
   WORKER_NAME,
   getLeadById,
   workerExceptions,
@@ -34,9 +32,8 @@ export function WhatsAppExceptionsPage() {
         description="Owner, booking-link, and handoff exception queue. Correction only when authorised — not a full CRM workflow."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <DemoDataBadge />
             <span className="text-sm text-muted-foreground">{WORKER_NAME}</span>
-            <InteraktPill connected={INTERAKT_CONNECTED} />
+            <InteraktPill />
           </div>
         }
       />

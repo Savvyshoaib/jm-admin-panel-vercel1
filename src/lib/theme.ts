@@ -54,7 +54,7 @@ export function readStoredTheme(): ThemeId {
   } catch {
     /* ignore */
   }
-  return "mews";
+  return "classic";
 }
 
 export function applyThemeToDocument(theme: ThemeId) {

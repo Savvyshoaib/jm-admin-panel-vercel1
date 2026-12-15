@@ -1,5 +1,6 @@
-import { apiFormRequest, apiRequest, unwrapData } from "@/lib/apiClient";
+import { apiRequest, unwrapData } from "@/lib/apiClient";
 import { endpoints } from "@/services/endpoints";
+import { uploadDirect } from "@/services/uploadsApi";
 import {
   asRecord,
   asRecordArray,
@@ -93,8 +94,7 @@ export async function fetchDocuments(filters?: {
   };
 }
 
-function appendDocumentFields(
-  formData: FormData,
+function documentFields(
   input: {
     name?: string;
     visibility?: DocumentAsset["visibility"];
@@ -105,17 +105,17 @@ function appendDocumentFields(
     investorId?: string | null;
   },
   fileNameFallback = "",
-) {
-  formData.append(
-    "name",
-    (input.name?.trim() || fileNameFallback).trim() || "Document",
-  );
-  formData.append("visibility", input.visibility ?? "both");
-  formData.append("category", (input.category ?? "others").trim() || "others");
-  if (input.folderId) formData.append("folderId", input.folderId);
-  if (input.propertyId) formData.append("propertyId", input.propertyId);
-  if (input.developmentId) formData.append("developmentId", input.developmentId);
-  if (input.investorId) formData.append("investorId", input.investorId);
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    name: (input.name?.trim() || fileNameFallback).trim() || "Document",
+    visibility: input.visibility ?? "both",
+    category: (input.category ?? "others").trim() || "others",
+  };
+  if (input.folderId) body.folderId = input.folderId;
+  if (input.propertyId) body.propertyId = input.propertyId;
+  if (input.developmentId) body.developmentId = input.developmentId;
+  if (input.investorId) body.investorId = input.investorId;
+  return body;
 }
 
 export async function postInvestorDocument(
@@ -129,13 +129,13 @@ export async function postInvestorDocument(
     propertyId?: string | null;
   },
 ): Promise<{ document: DocumentAsset; message: string }> {
-  const formData = new FormData();
-  formData.append("file", input.file);
-  appendDocumentFields(formData, input, input.file.name);
-
-  const raw = await apiFormRequest<ApiEnvelope<unknown>>(
+  const uploaded = await uploadDirect(input.file, "investor_document");
+  const raw = await apiRequest<ApiEnvelope<unknown>>(
     endpoints.investors.documents(investorId),
-    { method: "POST", formData },
+    {
+      method: "POST",
+      body: { ...documentFields(input, input.file.name), uploadedFile: { key: uploaded.key } },
+    },
   );
   return {
     document: mapDocument(asRecord(unwrapData(raw))),
@@ -174,12 +174,10 @@ export async function postDocument(input: {
   propertyId?: string | null;
   developmentId?: string | null;
 }): Promise<{ document: DocumentAsset; message: string }> {
-  const formData = new FormData();
-  formData.append("file", input.file);
-  appendDocumentFields(formData, input, input.file.name);
-  const raw = await apiFormRequest<ApiEnvelope<unknown>>(endpoints.documents.create, {
+  const uploaded = await uploadDirect(input.file, "admin_document");
+  const raw = await apiRequest<ApiEnvelope<unknown>>(endpoints.documents.create, {
     method: "POST",
-    formData,
+    body: { ...documentFields(input, input.file.name), uploadedFile: { key: uploaded.key } },
   });
   return {
     document: mapDocument(asRecord(unwrapData(raw))),
@@ -196,14 +194,17 @@ export async function putDocument(
     file?: File;
   },
 ): Promise<{ document: DocumentAsset; message: string }> {
-  const formData = new FormData();
-  if (input.file) formData.append("file", input.file);
-  if (input.name) formData.append("name", input.name.trim());
-  if (input.category) formData.append("category", input.category.trim());
-  if (input.visibility) formData.append("visibility", input.visibility);
-  const raw = await apiFormRequest<ApiEnvelope<unknown>>(
+  const body: Record<string, unknown> = {};
+  if (input.file) {
+    const uploaded = await uploadDirect(input.file, "admin_document");
+    body.uploadedFile = { key: uploaded.key };
+  }
+  if (input.name) body.name = input.name.trim();
+  if (input.category) body.category = input.category.trim();
+  if (input.visibility) body.visibility = input.visibility;
+  const raw = await apiRequest<ApiEnvelope<unknown>>(
     endpoints.documents.one(documentId),
-    { method: "PUT", formData },
+    { method: "PUT", body },
   );
   return {
     document: mapDocument(asRecord(unwrapData(raw))),

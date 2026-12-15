@@ -1,6 +1,5 @@
 import {
   ApiError,
-  apiFormRequest,
   apiRequest,
   resolveMediaUrl,
   unwrapData,
@@ -8,6 +7,7 @@ import {
 import { toApiDate, toDateInputValue } from "@/lib/format";
 import { compareSortOrder } from "@/lib/listOrder";
 import { endpoints } from "@/services/endpoints";
+import { uploadDirectMany } from "@/services/uploadsApi";
 import {
   asRecord,
   asRecordArray,
@@ -196,39 +196,6 @@ function developmentWriteBody(input: DevelopmentWriteInput) {
   return body;
 }
 
-/** Multipart body — field names match Postman form + images. */
-export function buildDevelopmentFormData(input: DevelopmentWriteInput): FormData {
-  const form = new FormData();
-  const json = developmentWriteBody(input);
-
-  for (const [key, value] of Object.entries(json)) {
-    if (value === undefined || value === null) continue;
-    if (key === "highlights" || key === "amenities") {
-      form.append(key, csvOrList(value as string[]));
-      continue;
-    }
-    if (key === "removeImages") {
-      form.append("removeImages", csvOrList(value as string[]));
-      continue;
-    }
-    if (typeof value === "boolean") {
-      form.append(key, value ? "true" : "false");
-      continue;
-    }
-    if (Array.isArray(value)) {
-      form.append(key, csvOrList(value.map(String)));
-      continue;
-    }
-    form.append(key, String(value));
-  }
-
-  for (const file of input.imageFiles ?? []) {
-    form.append("images", file);
-  }
-
-  return form;
-}
-
 /**
  * Prefer API entity when complete; fill gaps from the submitted form when
  * the write response is thin.
@@ -362,15 +329,14 @@ export async function postDevelopment(
   input: DevelopmentWriteInput,
 ): Promise<{ development: Development; message: string }> {
   const hasFiles = Boolean(input.imageFiles?.length);
-  const raw = hasFiles
-    ? await apiFormRequest<ApiEnvelope<unknown>>(endpoints.developments.create, {
-        method: "POST",
-        formData: buildDevelopmentFormData(input),
-      })
-    : await apiRequest<ApiEnvelope<unknown>>(endpoints.developments.create, {
-        method: "POST",
-        body: developmentWriteBody(input),
-      });
+  const body = developmentWriteBody(input);
+  if (hasFiles) {
+    body.uploadedImages = await uploadDirectMany(input.imageFiles ?? [], "development_image");
+  }
+  const raw = await apiRequest<ApiEnvelope<unknown>>(endpoints.developments.create, {
+    method: "POST",
+    body,
+  });
   const message = envelopeMessage(raw, "Created.");
   const fromApi = parseDevelopmentPayload(unwrapData(raw));
   const developmentId = str(fromApi?.id || input.id);
@@ -394,21 +360,17 @@ export async function putDevelopment(
   input: DevelopmentWriteInput,
 ): Promise<{ development: Development; message: string }> {
   const hasFiles = Boolean(input.imageFiles?.length);
-  const raw = hasFiles
-    ? await apiFormRequest<ApiEnvelope<unknown>>(
-        endpoints.developments.one(developmentId),
-        {
-          method: "PUT",
-          formData: buildDevelopmentFormData(input),
-        },
-      )
-    : await apiRequest<ApiEnvelope<unknown>>(
-        endpoints.developments.one(developmentId),
-        {
-          method: "PUT",
-          body: developmentWriteBody(input),
-        },
-      );
+  const body = developmentWriteBody(input);
+  if (hasFiles) {
+    body.uploadedImages = await uploadDirectMany(input.imageFiles ?? [], "development_image");
+  }
+  const raw = await apiRequest<ApiEnvelope<unknown>>(
+    endpoints.developments.one(developmentId),
+    {
+      method: "PUT",
+      body,
+    },
+  );
   const message = envelopeMessage(raw, "Updated.");
   const fromApi = parseDevelopmentPayload(unwrapData(raw));
   const refreshed = hasFiles

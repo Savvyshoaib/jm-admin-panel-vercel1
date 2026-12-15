@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { toast } from "sonner";
+import { getUploadProgress, subscribeUploadProgress } from "@/services/uploadsApi";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { FormSection } from "@/components/admin/FormSection";
 import { LoadingBlock } from "@/components/admin/LoadingBlock";
@@ -108,6 +109,7 @@ export function DevelopmentFormPage() {
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const uploadPct = useSyncExternalStore(subscribeUploadProgress, getUploadProgress, () => null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [highlightsText, setHighlightsText] = useState("");
   const [amenitiesText, setAmenitiesText] = useState("");
@@ -442,7 +444,7 @@ export function DevelopmentFormPage() {
                 );
               }}
             >
-              {saving ? "Saving…" : "Save Development & Add Property"}
+              {uploadPct != null ? `Uploading ${uploadPct}%` : saving ? "Saving…" : "Save Development & Add Property"}
             </Button>
             <Button
               type="button"

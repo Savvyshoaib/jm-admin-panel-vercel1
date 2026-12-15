@@ -1,8 +1,9 @@
-import { ApiError, apiFormRequest, apiRequest, getApiBaseUrl, resolveMediaUrl, unwrapData } from "@/lib/apiClient";
+import { ApiError, apiRequest, getApiBaseUrl, resolveMediaUrl, unwrapData } from "@/lib/apiClient";
 import { toApiDate, toDateInputValue } from "@/lib/format";
 import { createClientId } from "@/lib/ids";
 import { compareSortOrder } from "@/lib/listOrder";
 import { endpoints } from "@/services/endpoints";
+import { uploadDirectEntries, type UploadEntry } from "@/services/uploadsApi";
 import {
   asRecord,
   asRecordArray,
@@ -557,179 +558,13 @@ export function mergeSavedProperty(
   };
 }
 
-function csvOrList(value: string[]): string {
-  return value.filter(Boolean).join(", ");
-}
 
-function appendField(form: FormData, key: string, value: string | Blob | number | boolean | null | undefined) {
-  if (value === undefined || value === null) return;
-  form.append(key, typeof value === "string" || value instanceof Blob ? value : String(value));
-}
 
-function appendMortgagePlan(
-  form: FormData,
-  prefix: string,
-  plan: {
-    name: string;
-    type: string;
-    deposit: number;
-    loanAmount: number;
-    interestRate: number;
-    monthlyPayment: number;
-    termYears: number;
-    ltvPct: number;
-    reservationFee?: number;
-    mortgageDate?: string;
-    active?: boolean;
-  },
-) {
-  appendField(form, `${prefix}[name]`, plan.name);
-  appendField(form, `${prefix}[type]`, plan.type);
-  appendField(form, `${prefix}[deposit]`, plan.deposit);
-  appendField(form, `${prefix}[loanAmount]`, plan.loanAmount);
-  appendField(form, `${prefix}[interestRate]`, plan.interestRate);
-  appendField(form, `${prefix}[monthlyPayment]`, plan.monthlyPayment);
-  appendField(form, `${prefix}[termYears]`, plan.termYears);
-  appendField(form, `${prefix}[ltvPct]`, plan.ltvPct);
-  appendField(form, `${prefix}[reservationFee]`, plan.reservationFee ?? 0);
-  appendField(form, `${prefix}[mortgageDate]`, plan.mortgageDate ?? "");
-  appendField(form, `${prefix}[active]`, plan.active !== false ? "true" : "false");
-}
 
-function appendPaymentSchedule(
-  form: FormData,
-  prefix: string,
-  plan: {
-    name: string;
-    summary: string;
-    active?: boolean;
-    stages: Array<{ label: string; amount: number; due: string; date?: string }>;
-  },
-) {
-  appendField(form, `${prefix}[name]`, plan.name);
-  appendField(form, `${prefix}[summary]`, plan.summary);
-  appendField(form, `${prefix}[active]`, plan.active !== false ? "true" : "false");
-  plan.stages.forEach((stage, stageIndex) => {
-    appendField(form, `${prefix}[stages][${stageIndex}][label]`, stage.label);
-    appendField(form, `${prefix}[stages][${stageIndex}][amount]`, stage.amount);
-    appendField(form, `${prefix}[stages][${stageIndex}][due]`, stage.due);
-    appendField(form, `${prefix}[stages][${stageIndex}][date]`, stage.date ?? "");
-  });
-}
 
-/** Multipart body matching JM Admin collection (bracket keys + unitImages[n]). */
-export function buildPropertyFormData(input: PropertyWriteInput): FormData {
-  const form = new FormData();
-  const json = propertyWriteBody(input);
 
-  const scalarKeys = [
-    "name",
-    "reference",
-    "developmentId",
-    "status",
-    "completionDate",
-    "city",
-    "address",
-    "postcode",
-    "region",
-    "location",
-    "locationInfo",
-    "occupancy",
-    "visibleInExplore",
-  ] as const;
 
-  for (const key of scalarKeys) {
-    const value = json[key];
-    if (value === undefined) continue;
-    if (typeof value === "boolean") {
-      appendField(form, key, value ? "true" : "false");
-      continue;
-    }
-    appendField(form, key, value == null ? "" : String(value));
-  }
 
-  appendField(form, "highlights", csvOrList(input.highlights ?? []));
-  appendField(form, "amenities", csvOrList(input.amenities ?? []));
-  if (input.reservationStatus) {
-    appendField(form, "reservationStatus", input.reservationStatus);
-  }
-  if (input.removeImages?.length) {
-    appendField(
-      form,
-      "removeImages",
-      csvOrList(input.removeImages.filter((u) => u && !u.startsWith("blob:"))),
-    );
-  }
-
-  const units = (json.units as Array<Record<string, unknown>>) ?? [];
-  units.forEach((unit, index) => {
-    appendField(form, `units[${index}][type]`, String(unit.type ?? ""));
-    appendField(form, `units[${index}][bedrooms]`, String(unit.bedrooms ?? 0));
-    appendField(form, `units[${index}][bathrooms]`, String(unit.bathrooms ?? 0));
-    appendField(form, `units[${index}][sizeSqft]`, String(unit.sizeSqft ?? 0));
-    appendField(form, `units[${index}][floor]`, String(unit.floor ?? ""));
-    appendField(form, `units[${index}][unitCount]`, String(unit.unitCount ?? 1));
-    appendField(form, `units[${index}][totalUnits]`, String(unit.totalUnits ?? 0));
-    appendField(form, `units[${index}][purchasePrice]`, String(unit.purchasePrice ?? 0));
-    appendField(form, `units[${index}][currentValue]`, String(unit.currentValue ?? 0));
-    appendField(form, `units[${index}][rentalEstimate]`, String(unit.rentalEstimate ?? 0));
-    appendField(
-      form,
-      `units[${index}][rentalIncomeMode]`,
-      String(unit.rentalIncomeMode ?? "expected"),
-    );
-    appendField(form, `units[${index}][purchaseDate]`, String(unit.purchaseDate ?? ""));
-    appendField(form, `units[${index}][annualRentalGrowth]`, String(unit.annualRentalGrowth ?? 0));
-    appendField(form, `units[${index}][costInflation]`, String(unit.costInflation ?? 0));
-    appendField(form, `units[${index}][serviceCharge]`, String(unit.serviceCharge ?? 0));
-    appendField(form, `units[${index}][groundRent]`, String(unit.groundRent ?? 0));
-    appendField(form, `units[${index}][managementFee]`, String(unit.managementFee ?? 0));
-    appendField(form, `units[${index}][grossYield]`, String(unit.grossYield ?? unit.projectedGrossYield ?? 0));
-    appendField(form, `units[${index}][capitalGrowth]`, String(unit.capitalGrowth ?? unit.projectedCapitalGrowth ?? 0));
-    const images = Array.isArray(unit.images) ? unit.images : [];
-    images.forEach((url, imageIndex) => {
-      appendField(form, `units[${index}][images][${imageIndex}]`, String(url));
-    });
-
-    const nestedMortgages = unit.mortgagePlans;
-    if (nestedMortgages == null || !Array.isArray(nestedMortgages) || nestedMortgages.length === 0) {
-      // Clear inactive / removed mortgage plans on the API.
-      appendField(form, `units[${index}][mortgagePlans]`, "");
-    } else {
-      nestedMortgages.forEach((plan, planIndex) => {
-        appendMortgagePlan(
-          form,
-          `units[${index}][mortgagePlans][${planIndex}]`,
-          plan as Parameters<typeof appendMortgagePlan>[2],
-        );
-      });
-    }
-
-    const nestedSchedules = unit.paymentSchedules;
-    if (nestedSchedules == null || !Array.isArray(nestedSchedules) || nestedSchedules.length === 0) {
-      appendField(form, `units[${index}][paymentSchedules]`, "");
-    } else {
-      nestedSchedules.forEach((plan, planIndex) => {
-        appendPaymentSchedule(
-          form,
-          `units[${index}][paymentSchedules][${planIndex}]`,
-          plan as Parameters<typeof appendPaymentSchedule>[2],
-        );
-      });
-    }
-  });
-
-  for (const file of collectImageFiles(input)) {
-    form.append("images", file);
-  }
-  (input.unitImageFiles ?? []).forEach((files, index) => {
-    for (const file of files) {
-      form.append(`unitImages[${index}]`, file);
-    }
-  });
-
-  return form;
-}
 
 export async function fetchProperties(): Promise<{
   items: PropertyUnit[];
@@ -792,11 +627,6 @@ function collectImageFiles(input: PropertyWriteInput): File[] {
   if (input.imageFiles?.length) return input.imageFiles;
   if (input.imageFile) return [input.imageFile];
   return [];
-}
-
-function hasMultipartFiles(input: PropertyWriteInput): boolean {
-  if (collectImageFiles(input).length > 0) return true;
-  return (input.unitImageFiles ?? []).some((files) => files.length > 0);
 }
 
 /** JSON body matching JM Admin collection — financials and plans live on each unit. */
@@ -887,18 +717,6 @@ function propertyWriteBody(input: PropertyWriteInput): Record<string, unknown> {
   return body;
 }
 
-async function uploadPropertyImages(propertyId: string, files: File[]): Promise<void> {
-  if (!files.length) return;
-  const formData = new FormData();
-  for (const file of files) {
-    formData.append("images", file);
-  }
-  await apiFormRequest<ApiEnvelope<unknown>>(endpoints.properties.images(propertyId), {
-    method: "POST",
-    formData,
-  });
-}
-
 /** Prefer stored path for DELETE body; fall back to absolute URL as-is. */
 function toStoredImageRef(value: string): string {
   const trimmed = value.trim().replace(/\\/g, "");
@@ -950,16 +768,37 @@ async function persistProperty(
   fallbackId: string,
   fallbackMessage: string,
 ): Promise<{ property: PropertyUnit; message: string }> {
-  const useMultipart = hasMultipartFiles(input);
-  const raw = useMultipart
-    ? await apiFormRequest<ApiEnvelope<unknown>>(path, {
-        method,
-        formData: buildPropertyFormData(input),
-      })
-    : await apiRequest<ApiEnvelope<unknown>>(path, {
-        method,
-        body: propertyWriteBody(input),
-      });
+  const body = propertyWriteBody(input);
+  if (input.images !== undefined) {
+    body.images = input.images.filter((url) => url && !url.startsWith("blob:"));
+  }
+  const propertyFiles = collectImageFiles(input);
+  const units = body.units as Array<Record<string, unknown>>;
+  const groups: { files: File[]; target: "property" | number }[] = [
+    { files: propertyFiles, target: "property" },
+    ...(input.unitImageFiles ?? []).map((files, index) => ({ files: files ?? [], target: index })),
+  ];
+  const entries: UploadEntry[] = groups.flatMap((g) =>
+    g.files.map((file) => ({
+      file,
+      category: g.target === "property" ? "property_image" : "property_unit_image",
+    })),
+  );
+  if (entries.length) {
+    const keys = await uploadDirectEntries(entries);
+    let cursor = 0;
+    for (const g of groups) {
+      if (!g.files.length) continue;
+      const refs = keys.slice(cursor, cursor + g.files.length);
+      cursor += g.files.length;
+      if (g.target === "property") body.uploadedImages = refs;
+      else if (units[g.target]) units[g.target].uploadedImages = refs;
+    }
+  }
+  const raw = await apiRequest<ApiEnvelope<unknown>>(path, {
+    method,
+    body,
+  });
   const message = envelopeMessage(raw, fallbackMessage);
   const fromApi = parsePropertyPayload(unwrapData(raw));
   const propertyId = str(fromApi?.id || fallbackId);
@@ -970,10 +809,6 @@ async function persistProperty(
     );
   }
 
-  // JSON create/update has no file fields — gallery-only files still go to /images.
-  if (!useMultipart) {
-    await uploadPropertyImages(propertyId, collectImageFiles(input));
-  }
   if (method === "PUT" && input.removeImages?.length) {
     try {
       await deletePropertyImages(propertyId, input.removeImages);

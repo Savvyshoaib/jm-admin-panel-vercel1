@@ -48,7 +48,17 @@ function videoResponse(buffer, rangeHeader) {
   });
 }
 
-const STORAGE_ORIGIN = "https://jm-backend.qiko.ai";
+function storageOrigin(hostname) {
+  if (hostname === "jm-admin-preprod.qiko.ai") {
+    return "https://jm-backend-preprod.qiko.ai";
+  }
+  if (hostname === "jm-admin.qiko.ai") {
+    return "https://jm-backend.qiko.ai";
+  }
+  return null;
+}
+
+const STORAGE_ORIGIN = storageOrigin(self.location.hostname);
 
 /**
  * The live admin host answers `/storage/...` with the SPA HTML page.
@@ -60,6 +70,7 @@ async function proxyStorage(request, url) {
   const direct = await fetch(request);
   const type = (direct.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("text/html") && !type.startsWith("text/")) return direct;
+  if (!STORAGE_ORIGIN) return direct;
 
   const headers = new Headers();
   const range = request.headers.get("range");

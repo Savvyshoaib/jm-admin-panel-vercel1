@@ -1,0 +1,442 @@
+{
+  "executed_at": "2026-12-11T14:04:03.753762+00:00",
+  "base": "https://jm-backend-preprod.qiko.ai",
+  "email": "shoaib.savvy@gmail.com",
+  "target_lead_id": "lead-a54c539a96be43e1",
+  "cases": [
+    {
+      "id": "A1",
+      "title": "Auth session (login)",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/auth/login",
+      "error": "",
+      "notes": "0 ms"
+    },
+    {
+      "id": "A2",
+      "title": "GET /admin/auth/me",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/auth/me",
+      "error": "",
+      "notes": "816 ms"
+    },
+    {
+      "id": "W1",
+      "title": "WhatsApp channel status",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/status",
+      "error": "",
+      "notes": "910 ms"
+    },
+    {
+      "id": "W2",
+      "title": "WhatsApp overview metrics",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/overview",
+      "error": "",
+      "notes": "846 ms"
+    },
+    {
+      "id": "L1",
+      "title": "List WhatsApp leads",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/leads?limit=50&offset=0",
+      "error": "",
+      "notes": "847 ms"
+    },
+    {
+      "id": "L2",
+      "title": "Manual lead create (POST /leads)",
+      "status": "PASS",
+      "http": 201,
+      "api": "POST /admin/qiko/whatsapp/leads",
+      "error": "",
+      "notes": "10804 ms"
+    },
+    {
+      "id": "L3",
+      "title": "GET lead detail (lead-a54c539a96be43e1)",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/leads/lead-a54c539a96be43e1",
+      "error": "",
+      "notes": "781 ms"
+    },
+    {
+      "id": "L4",
+      "title": "GET lead messages history",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/messages?limit=50&offset=0",
+      "error": "",
+      "notes": "784 ms"
+    },
+    {
+      "id": "L5",
+      "title": "POST lead message (conversation start)",
+      "status": "FAIL",
+      "http": 409,
+      "api": "POST /admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/messages",
+      "error": "outside WhatsApp's 24-hour reply window",
+      "notes": "Expected WhatsApp business rule for cold/manual leads without inbound/template session. Not an FE wiring bug."
+    },
+    {
+      "id": "L6",
+      "title": "POST lead handoff",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/handoff",
+      "error": "",
+      "notes": "849 ms"
+    },
+    {
+      "id": "L7",
+      "title": "POST lead handoff resume",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/handoff/resume",
+      "error": "",
+      "notes": "848 ms"
+    },
+    {
+      "id": "L8",
+      "title": "POST lead booking (verified)",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/booking",
+      "error": "",
+      "notes": "900 ms"
+    },
+    {
+      "id": "I1",
+      "title": "Lead import preview (multipart dryRun=true)",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/whatsapp/leads/import?dryRun=true",
+      "error": "",
+      "notes": "1006 ms"
+    },
+    {
+      "id": "I2",
+      "title": "Lead import apply (multipart dryRun=false)",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/whatsapp/leads/import?dryRun=false",
+      "error": "",
+      "notes": "884 ms"
+    },
+    {
+      "id": "K1",
+      "title": "List knowledge documents",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/knowledge/documents",
+      "error": "",
+      "notes": "844 ms"
+    },
+    {
+      "id": "K2",
+      "title": "Knowledge text document save",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/knowledge/documents",
+      "error": "",
+      "notes": "2431 ms"
+    },
+    {
+      "id": "K3",
+      "title": "Knowledge file upload (multipart)",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/knowledge/documents/file",
+      "error": "",
+      "notes": "1074 ms"
+    },
+    {
+      "id": "K4",
+      "title": "Knowledge empty-file rejection",
+      "status": "PASS",
+      "http": 422,
+      "api": "POST /admin/qiko/knowledge/documents/file",
+      "error": "the file has no readable text, the existing document was kept",
+      "notes": "API correctly rejects files with no readable text."
+    },
+    {
+      "id": "K5",
+      "title": "Knowledge sync developments",
+      "status": "FAIL",
+      "http": 502,
+      "api": "POST /admin/qiko/knowledge/sync-developments",
+      "error": "The origin web server returned an invalid or incomplete response to Cloudflare. This typically indicates the origin is overloaded or misconfigured.",
+      "notes": "10825 ms"
+    },
+    {
+      "id": "V1",
+      "title": "List webinars",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/webinars?limit=20&offset=0",
+      "error": "",
+      "notes": "882 ms"
+    },
+    {
+      "id": "V2",
+      "title": "List WhatsApp templates",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/templates?active=true",
+      "error": "",
+      "notes": "822 ms"
+    },
+    {
+      "id": "V3",
+      "title": "Webinar matches preview",
+      "status": "PASS",
+      "http": 200,
+      "api": "POST /admin/qiko/whatsapp/webinars/matches/preview",
+      "error": "",
+      "notes": "884 ms"
+    },
+    {
+      "id": "V4",
+      "title": "GET webinar detail",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/webinars/web-bd06e6c66ce8463e",
+      "error": "",
+      "notes": "997 ms"
+    },
+    {
+      "id": "V5",
+      "title": "GET webinar matches",
+      "status": "PASS",
+      "http": 200,
+      "api": "GET /admin/qiko/whatsapp/webinars/web-bd06e6c66ce8463e/matches?eligible=true&limit=20",
+      "error": "",
+      "notes": "892 ms"
+    }
+  ],
+  "raw": [
+    {
+      "method": "POST",
+      "path": "/admin/auth/login",
+      "status": 200,
+      "elapsed_ms": 0,
+      "ok": true,
+      "detail": "",
+      "body_preview": ""
+    },
+    {
+      "method": "GET",
+      "path": "/admin/auth/me",
+      "status": 200,
+      "elapsed_ms": 816,
+      "ok": true,
+      "detail": "Success.",
+      "body_preview": "{\"success\":true,\"data\":{\"admin\":{\"id\":2,\"name\":\"Shoaib\",\"email\":\"shoaib.savvy@gmail.com\",\"role\":\"super_admin\",\"status\":\"active\",\"assignedInvestorIds\":[],\"lastLoginAt\":\"2026-12-11T14:03:20.259259Z\",\"invitationStatus\":\"accepted\",\"calendlyUrl\":\"\",\"whatsappNumber\":\"\",\"createdAt\":\"2026-10-19T08:22:45.290994Z\",\"updatedAt\":\"2026-12-11T14:03:20.260683Z\"}},\"errors\":{},\"message\":\"Success.\",\"paging\":{}}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/status",
+      "status": 200,
+      "elapsed_ms": 910,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"configured\":true,\"webhookSecretConfigured\":true,\"inboundEnabled\":true,\"autoReplyEnabled\":true,\"inboundAllowlist\":\"listed\",\"lastInboundAt\":\"2026-12-11T13:28:57.240240+00:00\",\"lastSentAt\":\"2026-12-11T13:29:13.039157+00:00\",\"lastFailureAt\":\"2026-12-02T12:12:35.987803+00:00\"}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/overview",
+      "status": 200,
+      "elapsed_ms": 846,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"leads\":{\"total\":9,\"byStatus\":{\"Human Handoff\":1,\"Active Conversation\":3,\"Not Contacted\":5},\"inHandoff\":1,\"booked\":1},\"sends7d\":{\"sent\":45,\"failed\":0,\"cancelled\":0}}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/leads?limit=50&offset=0",
+      "status": 200,
+      "elapsed_ms": 847,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"leads\":[{\"id\":\"lead-a54c539a96be43e1\",\"externalId\":null,\"name\":\"Hussain\",\"phone\":\"+923343069159\",\"email\":\"hussain101@yopmail.com\",\"market\":\"UK\",\"budget\":327373,\"source\":\"ig\",\"assignedRep\":\"Hannah Delaney\",\"assignedRepBookingUrl\":null,\"notes\":null,\"investmentExperience\":\"Unknown\",\"webinarTitle\":null,\"webinarDate\":null,\"budgetRange\":null,\"status\":\"Not Contacted\",\"interest\":\"Unknown\",\"readiness\":\"Unknown\",\"stage\":\"New\",\"qualificationPct\":0,\"outreachNote\":null,\"handoffRequested\":false,\"handoffMode\":null,\"funding\":\"Unknown\",\"timeline\":\"Unknown\",\"preferredLocations\":[],\"conversationSummary\":\"\",\"profileNotes\":\"\",\"lastContactedAt\":null,\"lastResponseAt\":null,\"recommendedAction\":null,\"consent\":{\"sou"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads",
+      "status": 201,
+      "elapsed_ms": 10804,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"lead\":{\"id\":\"lead-6ba641aeee7247e9\",\"externalId\":null,\"name\":\"E2E QA Lead\",\"phone\":\"+923006997804\",\"email\":\"e2e.qa@example.com\",\"market\":\"UK\",\"budget\":null,\"source\":\"E2E QA manual entry\",\"assignedRep\":\"Hannah Delaney\",\"assignedRepBookingUrl\":null,\"notes\":null,\"investmentExperience\":\"Unknown\",\"webinarTitle\":null,\"webinarDate\":null,\"budgetRange\":null,\"status\":\"Not Contacted\",\"interest\":\"Unknown\",\"readiness\":\"Unknown\",\"stage\":\"New\",\"qualificationPct\":0,\"outreachNote\":null,\"handoffRequested\":false,\"handoffMode\":null,\"funding\":\"Unknown\",\"timeline\":\"Unknown\",\"preferredLocations\":[],\"conversationSummary\":\"\",\"profileNotes\":\"\",\"lastContactedAt\":null,\"lastResponseAt\":null,\"recommendedAction\":null,\"c"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/leads/lead-a54c539a96be43e1",
+      "status": 200,
+      "elapsed_ms": 781,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"lead\":{\"id\":\"lead-a54c539a96be43e1\",\"externalId\":null,\"name\":\"Hussain\",\"phone\":\"+923343069159\",\"email\":\"hussain101@yopmail.com\",\"market\":\"UK\",\"budget\":327373,\"source\":\"ig\",\"assignedRep\":\"Hannah Delaney\",\"assignedRepBookingUrl\":null,\"notes\":null,\"investmentExperience\":\"Unknown\",\"webinarTitle\":null,\"webinarDate\":null,\"budgetRange\":null,\"status\":\"Not Contacted\",\"interest\":\"Unknown\",\"readiness\":\"Unknown\",\"stage\":\"New\",\"qualificationPct\":0,\"outreachNote\":null,\"handoffRequested\":false,\"handoffMode\":null,\"funding\":\"Unknown\",\"timeline\":\"Unknown\",\"preferredLocations\":[],\"conversationSummary\":\"\",\"profileNotes\":\"\",\"lastContactedAt\":null,\"lastResponseAt\":null,\"recommendedAction\":null,\"consent\":{\"sourc"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/messages?limit=50&offset=0",
+      "status": 200,
+      "elapsed_ms": 784,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"messages\":[],\"total\":0,\"limit\":50,\"offset\":0}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/messages",
+      "status": 409,
+      "elapsed_ms": 872,
+      "ok": false,
+      "detail": "outside WhatsApp's 24-hour reply window",
+      "body_preview": "{\"detail\":\"outside WhatsApp's 24-hour reply window\"}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/handoff",
+      "status": 200,
+      "elapsed_ms": 849,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"lead\":{\"id\":\"lead-a54c539a96be43e1\",\"externalId\":null,\"name\":\"Hussain\",\"phone\":\"+923343069159\",\"email\":\"hussain101@yopmail.com\",\"market\":\"UK\",\"budget\":327373,\"source\":\"ig\",\"assignedRep\":\"Hannah Delaney\",\"assignedRepBookingUrl\":null,\"notes\":null,\"investmentExperience\":\"Unknown\",\"webinarTitle\":null,\"webinarDate\":null,\"budgetRange\":null,\"status\":\"Human Handoff\",\"interest\":\"Unknown\",\"readiness\":\"Unknown\",\"stage\":\"New\",\"qualificationPct\":0,\"outreachNote\":null,\"handoffRequested\":true,\"handoffMode\":\"takeover\",\"funding\":\"Unknown\",\"timeline\":\"Unknown\",\"preferredLocations\":[],\"conversationSummary\":\"\",\"profileNotes\":\"\",\"lastContactedAt\":null,\"lastResponseAt\":null,\"recommendedAction\":{\"reasonCode\":\"ma"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/handoff/resume",
+      "status": 200,
+      "elapsed_ms": 848,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"lead\":{\"id\":\"lead-a54c539a96be43e1\",\"externalId\":null,\"name\":\"Hussain\",\"phone\":\"+923343069159\",\"email\":\"hussain101@yopmail.com\",\"market\":\"UK\",\"budget\":327373,\"source\":\"ig\",\"assignedRep\":\"Hannah Delaney\",\"assignedRepBookingUrl\":null,\"notes\":null,\"investmentExperience\":\"Unknown\",\"webinarTitle\":null,\"webinarDate\":null,\"budgetRange\":null,\"status\":\"Active Conversation\",\"interest\":\"Unknown\",\"readiness\":\"Unknown\",\"stage\":\"New\",\"qualificationPct\":0,\"outreachNote\":null,\"handoffRequested\":false,\"handoffMode\":null,\"funding\":\"Unknown\",\"timeline\":\"Unknown\",\"preferredLocations\":[],\"conversationSummary\":\"\",\"profileNotes\":\"\",\"lastContactedAt\":null,\"lastResponseAt\":null,\"recommendedAction\":null,\"consent\":{"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads/lead-a54c539a96be43e1/booking",
+      "status": 200,
+      "elapsed_ms": 900,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"lead\":{\"id\":\"lead-a54c539a96be43e1\",\"externalId\":null,\"name\":\"Hussain\",\"phone\":\"+923343069159\",\"email\":\"hussain101@yopmail.com\",\"market\":\"UK\",\"budget\":327373,\"source\":\"ig\",\"assignedRep\":\"Hannah Delaney\",\"assignedRepBookingUrl\":null,\"notes\":null,\"investmentExperience\":\"Unknown\",\"webinarTitle\":null,\"webinarDate\":null,\"budgetRange\":null,\"status\":\"Active Conversation\",\"interest\":\"Unknown\",\"readiness\":\"Unknown\",\"stage\":\"New\",\"qualificationPct\":0,\"outreachNote\":null,\"handoffRequested\":false,\"handoffMode\":null,\"funding\":\"Unknown\",\"timeline\":\"Unknown\",\"preferredLocations\":[],\"conversationSummary\":\"\",\"profileNotes\":\"\",\"lastContactedAt\":null,\"lastResponseAt\":null,\"recommendedAction\":null,\"consent\":{"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads/import?dryRun=true",
+      "status": 200,
+      "elapsed_ms": 1006,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"summary\":{\"total\":1,\"created\":1,\"updated\":0,\"unchanged\":0,\"invalid\":0,\"error\":0},\"rows\":[{\"row\":2,\"status\":\"created\",\"errors\":[],\"warnings\":[]}],\"ignoredColumns\":[\"source\",\"market\"]}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/leads/import?dryRun=false",
+      "status": 200,
+      "elapsed_ms": 884,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"summary\":{\"total\":1,\"created\":1,\"updated\":0,\"unchanged\":0,\"invalid\":0,\"error\":0},\"rows\":[{\"row\":2,\"status\":\"created\",\"errors\":[],\"warnings\":[],\"leadId\":\"lead-6a174116b0f74133\"}],\"ignoredColumns\":[\"source\",\"market\"]}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/knowledge/documents",
+      "status": 200,
+      "elapsed_ms": 844,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"documents\":[{\"docId\":\"jm-company-profile\",\"name\":\"Joseph Mews: company profile\",\"passages\":4},{\"docId\":\"jm-development-1\",\"name\":\"Joseph Mews development: Elevate Property Group, Leeds\",\"passages\":1},{\"docId\":\"jm-objection-handling\",\"name\":\"Joseph Mews: answers to common concerns\",\"passages\":2}]}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/knowledge/documents",
+      "status": 200,
+      "elapsed_ms": 2431,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"docId\":\"e2e-qualification-script\",\"passages\":1}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/knowledge/documents/file",
+      "status": 200,
+      "elapsed_ms": 1074,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"docId\":\"e2e-file-notes\",\"passages\":1}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/knowledge/documents/file",
+      "status": 422,
+      "elapsed_ms": 948,
+      "ok": false,
+      "detail": "the file has no readable text, the existing document was kept",
+      "body_preview": "{\"detail\":\"the file has no readable text, the existing document was kept\"}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/knowledge/sync-developments",
+      "status": 502,
+      "elapsed_ms": 10825,
+      "ok": false,
+      "detail": "The origin web server returned an invalid or incomplete response to Cloudflare. This typically indicates the origin is overloaded or misconfigured.",
+      "body_preview": "{\"type\":\"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502/\",\"title\":\"Error 502: Bad gateway\",\"status\":502,\"detail\":\"The origin web server returned an invalid or incomplete response to Cloudflare. This typically indicates the origin is overloaded or misconfigured.\",\"instance\":\"a68508e78a5c907a\",\"error_code\":502,\"error_name\":\"origin_bad_gateway\",\"error_category\":\"origin\",\"ray_id\":\"a68508e78a5c907a\",\"timestamp\":\"2026-12-11T14:03:58Z\",\"zone\":\"jm-backend-preprod.qiko.ai\",\"cloudflare_error\":true,\"retryable\":true,\"retry_after\":60,\"owner_action_required\":true,\"what_you_should_do\":\"**Wait and retry.** Back off for at least 60 seconds. If the "
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/webinars?limit=20&offset=0",
+      "status": 200,
+      "elapsed_ms": 882,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"webinars\":[{\"id\":\"web-bd06e6c66ce8463e\",\"externalId\":\"jm-web-1796997431460\",\"title\":\"test webinar 22\",\"description\":\"tetsingggg\\nTemplate: new_lead_qualification_v1\",\"market\":\"UK\",\"scheduledAt\":\"2026-12-14T13:56:00+00:00\",\"timezone\":\"Asia/Karachi\",\"status\":\"Draft\",\"outreachMode\":\"Manual\",\"criteria\":{\"locations\":[\"UK\"],\"minBudget\":null,\"readiness\":[]},\"createdAt\":\"2026-12-11T13:57:12.502900+00:00\",\"updatedAt\":\"2026-12-11T13:57:12.502900+00:00\"},{\"id\":\"web-9706acd9a41445e2\",\"externalId\":\"jm-web-1796805962628\",\"title\":\"test webinar2\",\"description\":\"testing...\\nURL: https://test.com\\nTemplate: new_lead_qualification_v1\",\"market\":\"UK\",\"scheduledAt\":\"2026-12-24T08:44:00+00:00\",\"timezone\":\"Asia/K"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/templates?active=true",
+      "status": 200,
+      "elapsed_ms": 822,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"templates\":[{\"id\":\"tpl-a65ba68ea35c4eb5\",\"name\":\"new_lead_qualification_v1\",\"language\":\"en\",\"purpose\":\"new_lead_qualification\",\"variables\":[{\"name\":\"first_name\",\"source\":\"lead.first_name\"},{\"name\":\"market_or_location\",\"source\":\"lead.market_or_location\"}],\"active\":true,\"createdAt\":\"2026-12-02T12:11:50.200476+00:00\",\"updatedAt\":\"2026-12-11T13:57:27.530397+00:00\",\"headerImageUrl\":null},{\"id\":\"tpl-944c6d6d277f4957\",\"name\":\"webinar_invite_v1\",\"language\":\"en\",\"purpose\":\"webinar_invite\",\"variables\":[{\"name\":\"first_name\",\"source\":\"lead.first_name\"},{\"name\":\"title\",\"source\":\"webinar.title\"},{\"name\":\"date\",\"source\":\"webinar.date\"},{\"name\":\"link\",\"source\":\"param:link\"}],\"active\":true,\"createdAt\":\"202"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/qiko/whatsapp/webinars/matches/preview",
+      "status": 200,
+      "elapsed_ms": 884,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"audience\":{\"total\":11,\"matching\":5,\"whatsappEligible\":5,\"excludedNoConsent\":0,\"optedOut\":0,\"finalAudience\":5},\"sendExcludedHandoff\":0,\"sendExcludedBooked\":1,\"sendExcludedNoAgentLink\":1,\"sendReachable\":3}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/webinars/web-bd06e6c66ce8463e",
+      "status": 200,
+      "elapsed_ms": 997,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"webinar\":{\"id\":\"web-bd06e6c66ce8463e\",\"externalId\":\"jm-web-1796997431460\",\"title\":\"test webinar 22\",\"description\":\"tetsingggg\\nTemplate: new_lead_qualification_v1\",\"market\":\"UK\",\"scheduledAt\":\"2026-12-14T13:56:00+00:00\",\"timezone\":\"Asia/Karachi\",\"status\":\"Draft\",\"outreachMode\":\"Manual\",\"criteria\":{\"locations\":[\"UK\"],\"minBudget\":null,\"readiness\":[]},\"createdAt\":\"2026-12-11T13:57:12.502900+00:00\",\"updatedAt\":\"2026-12-11T13:57:12.502900+00:00\"}}"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/qiko/whatsapp/webinars/web-bd06e6c66ce8463e/matches?eligible=true&limit=20",
+      "status": 200,
+      "elapsed_ms": 892,
+      "ok": true,
+      "detail": "",
+      "body_preview": "{\"webinarId\":\"web-bd06e6c66ce8463e\",\"audience\":{\"total\":11,\"matching\":0,\"whatsappEligible\":0,\"excludedNoConsent\":0,\"optedOut\":0,\"finalAudience\":0},\"matches\":[],\"total\":0,\"limit\":20,\"offset\":0}"
+    }
+  ]
+}

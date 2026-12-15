@@ -6,6 +6,8 @@ import {
   mapUser,
   type ApiEnvelope,
 } from "@/services/mappers";
+import { USE_MOCK_DATA } from "@/services/mockFlags";
+import { mockListAgents } from "@/services/mockOps";
 import type { InternalUser, Role } from "@/models";
 
 function envelopeMessage(raw: ApiEnvelope<unknown>, fallback: string): string {
@@ -22,6 +24,9 @@ export async function fetchUsers(): Promise<{ items: InternalUser[]; message: st
 
 /** Assignable agents for investor CRM dropdowns. */
 export async function fetchAgents(): Promise<{ items: InternalUser[]; message: string }> {
+  if (USE_MOCK_DATA) {
+    return { items: await mockListAgents(), message: "Success." };
+  }
   const raw = await apiRequest<ApiEnvelope<unknown>>(endpoints.agents.list);
   return {
     items: asRecordArray(unwrapData(raw)).map(mapUser),

@@ -1,0 +1,8 @@
+# Python dependencies for the report / deck generators in scripts/ and docs/.
+# Install with:  python3 -m pip install -r scripts/requirements.txt
+python-docx
+python-pptx
+openpyxl
+fpdf2
+Pillow
+requests

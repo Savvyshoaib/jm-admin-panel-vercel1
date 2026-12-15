@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useSyncExternalStore, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   FileSpreadsheet,
@@ -29,6 +29,7 @@ import { VIDEO_UPLOAD_LIMIT_BYTES } from "@/lib/compressVideo";
 import type { ContentBlock, ContentMediaAsset } from "@/models";
 import { deleteContent, getContent, saveContent } from "@/services/api";
 import { resolveContentMediaUrl } from "@/services/contentApi";
+import { getUploadProgress, subscribeUploadProgress } from "@/services/uploadsApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { isThunkConditionError } from "@/store/thunkUtils";
 import {
@@ -251,6 +252,7 @@ export function ContentFormPage() {
   const [propertyError, setPropertyError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const uploadPct = useSyncExternalStore(subscribeUploadProgress, getUploadProgress, () => null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [loadingLoad, setLoadingLoad] = useState(!isNew);
@@ -725,7 +727,7 @@ export function ContentFormPage() {
               disabled={saving || loadingLoad || deleting || videosCompressing}
               onClick={() => void persist("draft")}
             >
-              {videosCompressing ? "Preparing…" : saving ? "Saving…" : "Save draft"}
+              {uploadPct != null ? `Uploading ${uploadPct}%` : saving ? "Saving…" : "Save draft"}
             </Button>
             <Button
               variant="outline"
@@ -739,7 +741,7 @@ export function ContentFormPage() {
               disabled={saving || loadingLoad || deleting || videosCompressing}
               onClick={() => void persist("published")}
             >
-              {videosCompressing ? "Preparing…" : saving ? "Saving…" : "Publish"}
+              {uploadPct != null ? `Uploading ${uploadPct}%` : saving ? "Saving…" : "Publish"}
             </Button>
             {!isNew && selected.id ? (
               <Button

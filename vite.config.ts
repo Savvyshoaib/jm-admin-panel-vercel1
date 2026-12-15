@@ -39,6 +39,9 @@ export default defineConfig(({ mode }) => {
                     target: apiTarget,
                     changeOrigin: true,
                     secure: true,
+                    // Knowledge file uploads can take longer than the default proxy timeout.
+                    timeout: 300_000,
+                    proxyTimeout: 300_000,
                   },
                 }
               : {}),

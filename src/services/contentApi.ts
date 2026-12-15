@@ -1,11 +1,11 @@
 import {
-  apiFormRequest,
   apiRequest,
   getApiBaseUrl,
   sameOriginStoragePath,
   unwrapData,
 } from "@/lib/apiClient";
 import { endpoints } from "@/services/endpoints";
+import { uploadDirectEntries, type UploadEntry } from "@/services/uploadsApi";
 import {
   asRecord,
   asRecordArray,
@@ -282,47 +282,48 @@ export type ContentWriteInput = {
   keepVideos?: string[];
 };
 
-function appendFiles(form: FormData, key: string, files: File[] | undefined) {
-  if (!files?.length) return;
-  for (const file of files) form.append(key, file);
-}
-
-function appendKeepField(form: FormData, key: string, paths: string[] | undefined) {
-  // Always send JSON array on update when provided (including `[]`).
-  // Omitting the field means "keep all existing" on the API.
-  if (paths === undefined) return;
-  form.append(key, JSON.stringify(normalizeKeepPaths(paths)));
-}
-
-function buildContentFormData(
+async function buildContentBody(
   input: ContentWriteInput,
   mode: "create" | "update",
-): FormData {
-  const form = new FormData();
+): Promise<Record<string, unknown>> {
+  const batches: { files: File[]; category: UploadEntry["category"] }[] = [
+    { files: input.documentFiles ?? [], category: "content_document" },
+    { files: input.imageFiles ?? [], category: "content_image" },
+    { files: input.videoFiles ?? [], category: "content_video" },
+  ];
+  const entries = batches.flatMap((b) => b.files.map((file) => ({ file, category: b.category })));
+  const keys = await uploadDirectEntries(entries);
+  const [documents, images, videos] = (() => {
+    const out = batches.map(() => [] as { key: string }[]);
+    let i = 0;
+    batches.forEach((b, bi) => {
+      for (let n = 0; n < b.files.length; n += 1) out[bi].push(keys[i++]);
+    });
+    return out;
+  })();
+  const body: Record<string, unknown> = {
+    title: input.title.trim(),
+    body: input.body ?? "",
+    status: input.status ?? "draft",
+  };
   if (mode === "create") {
-    form.append("key", input.key.trim());
-    form.append("area", input.area?.trim() || "general");
+    body.key = input.key.trim();
+    body.area = input.area?.trim() || "general";
   } else if (input.area != null) {
-    form.append("area", input.area.trim() || "general");
+    body.area = input.area.trim() || "general";
   }
-  form.append("title", input.title.trim());
-  form.append("body", input.body ?? "");
-  form.append("status", input.status ?? "draft");
   if (input.propertyId != null && String(input.propertyId).trim()) {
-    form.append("propertyId", String(input.propertyId).trim());
+    body.propertyId = String(input.propertyId).trim();
   }
-
-  appendFiles(form, "documents", input.documentFiles);
-  appendFiles(form, "images", input.imageFiles);
-  appendFiles(form, "videos", input.videoFiles);
-
+  body.documents = documents;
+  body.images = images;
+  body.videos = videos;
   if (mode === "update") {
-    appendKeepField(form, "keepDocuments", input.keepDocuments);
-    appendKeepField(form, "keepImages", input.keepImages);
-    appendKeepField(form, "keepVideos", input.keepVideos);
+    if (input.keepDocuments !== undefined) body.keepDocuments = normalizeKeepPaths(input.keepDocuments);
+    if (input.keepImages !== undefined) body.keepImages = normalizeKeepPaths(input.keepImages);
+    if (input.keepVideos !== undefined) body.keepVideos = normalizeKeepPaths(input.keepVideos);
   }
-
-  return form;
+  return body;
 }
 
 export async function fetchContent(): Promise<{
@@ -355,13 +356,10 @@ export async function fetchContentOne(
 export async function postContent(
   input: ContentWriteInput,
 ): Promise<{ content: ContentBlock; message: string }> {
-  const raw = await apiFormRequest<ApiEnvelope<unknown>>(
-    endpoints.content.create,
-    {
-      method: "POST",
-      formData: buildContentFormData(input, "create"),
-    },
-  );
+  const raw = await apiRequest<ApiEnvelope<unknown>>(endpoints.content.create, {
+    method: "POST",
+    body: await buildContentBody(input, "create"),
+  });
   const message = envelopeMessage(raw, "Created.");
   const fromApi = parseContentPayload(unwrapData(raw));
   const content: ContentBlock = {
@@ -389,13 +387,10 @@ export async function putContent(
   contentId: string,
   input: ContentWriteInput,
 ): Promise<{ content: ContentBlock; message: string }> {
-  const raw = await apiFormRequest<ApiEnvelope<unknown>>(
-    endpoints.content.one(contentId),
-    {
-      method: "PUT",
-      formData: buildContentFormData(input, "update"),
-    },
-  );
+  const raw = await apiRequest<ApiEnvelope<unknown>>(endpoints.content.one(contentId), {
+    method: "PUT",
+    body: await buildContentBody(input, "update"),
+  });
   const message = envelopeMessage(raw, "Updated.");
   const fromApi = parseContentPayload(unwrapData(raw));
   const keptDocuments = normalizeKeepPaths(input.keepDocuments);

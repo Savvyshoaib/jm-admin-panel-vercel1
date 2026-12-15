@@ -3,6 +3,12 @@
  * Investor/user auth (`/api/auth/*`) is out of scope for this admin app.
  */
 export const endpoints = {
+  meta: {
+    /** Collection: Meta → Health */
+    health: "/up",
+    /** Collection: Meta → Ping */
+    ping: "/admin/ping",
+  },
   auth: {
     signup: "/admin/auth/signup",
     login: "/admin/auth/login",
@@ -104,6 +110,45 @@ export const endpoints = {
     investor: (id: string | number) => `/admin/qiko/investors/${id}`,
     insightsPortfolio: "/admin/qiko/insights/portfolio",
     insightsProperty: "/admin/qiko/insights/property",
+    whatsapp: {
+      status: "/admin/qiko/whatsapp/status",
+      overview: "/admin/qiko/whatsapp/overview",
+      leads: "/admin/qiko/whatsapp/leads",
+      leadsImport: "/admin/qiko/whatsapp/leads/import",
+      lead: (id: string | number) => `/admin/qiko/whatsapp/leads/${id}`,
+      leadHandoff: (id: string | number) =>
+        `/admin/qiko/whatsapp/leads/${id}/handoff`,
+      leadHandoffResume: (id: string | number) =>
+        `/admin/qiko/whatsapp/leads/${id}/handoff/resume`,
+      leadBooking: (id: string | number) =>
+        `/admin/qiko/whatsapp/leads/${id}/booking`,
+      leadMessages: (id: string | number) =>
+        `/admin/qiko/whatsapp/leads/${id}/messages`,
+      webinars: "/admin/qiko/whatsapp/webinars",
+      webinar: (id: string | number) => `/admin/qiko/whatsapp/webinars/${id}`,
+      webinarMatchesPreview: "/admin/qiko/whatsapp/webinars/matches/preview",
+      webinarMatches: (id: string | number) =>
+        `/admin/qiko/whatsapp/webinars/${id}/matches`,
+      webinarMetrics: (id: string | number) =>
+        `/admin/qiko/whatsapp/webinars/${id}/metrics`,
+      webinarSendTemplate: (id: string | number) =>
+        `/admin/qiko/whatsapp/webinars/${id}/send-template`,
+      webinarOutcome: (webinarId: string | number, leadId: string | number) =>
+        `/admin/qiko/whatsapp/webinars/${webinarId}/outcomes/${leadId}/registered`,
+      templates: "/admin/qiko/whatsapp/templates",
+      template: (id: string | number) =>
+        `/admin/qiko/whatsapp/templates/${id}`,
+    },
+    knowledge: {
+      documents: "/admin/qiko/knowledge/documents",
+      documentFile: "/admin/qiko/knowledge/documents/file",
+      document: (docId: string | number) =>
+        `/admin/qiko/knowledge/documents/${docId}`,
+      syncDevelopments: "/admin/qiko/knowledge/sync-developments",
+    },
+  },
+  uploads: {
+    presign: "/admin/uploads/presign",
   },
   content: {
     list: "/admin/content",

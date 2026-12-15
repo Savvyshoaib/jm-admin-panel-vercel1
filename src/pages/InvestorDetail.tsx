@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { GripVertical, Trash2 } from "lucide-react";
 import { Link, useParams } from "wouter";
 import { toast } from "sonner";
@@ -19,6 +26,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { getUploadProgress, subscribeUploadProgress } from "@/services/uploadsApi";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { LoadingBlock } from "@/components/admin/LoadingBlock";
@@ -574,6 +582,7 @@ export function InvestorDetailPage() {
     useState<DocumentAsset["visibility"]>("both");
   const [docCategory, setDocCategory] = useState("others");
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const uploadPct = useSyncExternalStore(subscribeUploadProgress, getUploadProgress, () => null);
   const [docError, setDocError] = useState<string | null>(null);
   const [deleteDocTarget, setDeleteDocTarget] = useState<DocumentAsset | null>(null);
   const [deletingDoc, setDeletingDoc] = useState(false);
@@ -2234,6 +2243,7 @@ export function InvestorDetailPage() {
                   <Input
                     id="doc-file"
                     type="file"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
                     disabled={uploadingDoc}
                     aria-invalid={!!docError}
                     onChange={(e) => {
@@ -2243,6 +2253,7 @@ export function InvestorDetailPage() {
                       if (file && !docName.trim()) setDocName(file.name);
                     }}
                   />
+                  <p className="text-xs text-muted-foreground">PDF, Word, Excel, PowerPoint, TXT or CSV. Max 100 MB.</p>
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="doc-name">Display name</Label>
@@ -2344,7 +2355,7 @@ export function InvestorDetailPage() {
                   }
                 }}
               >
-                {uploadingDoc ? "Uploading…" : "Upload"}
+                {uploadingDoc ? (uploadPct != null ? `Uploading ${uploadPct}%` : "Uploading…") : "Upload"}
               </Button>
             </div>
           )}

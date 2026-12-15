@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { getUploadProgress, subscribeUploadProgress } from "@/services/uploadsApi";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DataTable, type Column } from "@/components/admin/DataTable";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -27,6 +28,8 @@ export function DocumentsPage() {
   const [investorId, setInvestorId] = useState<string | "all">("all");
   const [fileName, setFileName] = useState("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const uploadPct = useSyncExternalStore(subscribeUploadProgress, getUploadProgress, () => null);
   const [loading, setLoading] = useState(true);
 
   const reload = async () => {
@@ -162,25 +165,30 @@ export function DocumentsPage() {
             <p className="text-xs text-muted-foreground">File</p>
             <Input
               type="file"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+              disabled={uploading}
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
                 setUploadFile(file);
                 if (file && !fileName.trim()) setFileName(file.name);
               }}
             />
+            <p className="text-xs text-muted-foreground">PDF, Word, Excel, PowerPoint, TXT or CSV. Max 100 MB.</p>
           </div>
           <div className="flex-1 space-y-1">
             <p className="text-xs text-muted-foreground">Display name</p>
             <Input
               placeholder="Contract"
+              disabled={uploading}
               value={fileName}
               onChange={(e) => setFileName(e.target.value)}
             />
           </div>
           <Button
-            disabled={!uploadFile}
+            disabled={!uploadFile || uploading}
             onClick={async () => {
-              if (!uploadFile) return;
+              if (!uploadFile || uploading) return;
+              setUploading(true);
               try {
                 await saveDocument({
                   file: uploadFile,
@@ -201,10 +209,12 @@ export function DocumentsPage() {
                 toast.error(
                   err instanceof Error ? err.message : "Unable to upload document.",
                 );
+              } finally {
+                setUploading(false);
               }
             }}
           >
-            Upload
+            {uploading ? (uploadPct != null ? `Uploading ${uploadPct}%` : "Uploading…") : "Upload"}
           </Button>
         </div>
       )}

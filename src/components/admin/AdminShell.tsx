@@ -9,6 +9,7 @@ import {
   CalendarDays,
   ChevronDown,
   Kanban,
+  Inbox,
   LayoutDashboard,
   Mail,
   Menu,
@@ -42,6 +43,8 @@ import {
 } from "@/components/ui/tooltip";
 import mewsOneMark from "../../../assets/images/mews-one-mark.png";
 import { ThemeSwitcher } from "@/components/admin/ThemeSwitcher";
+import { NotificationCenter } from "@/components/whatsapp/inbox/NotificationCenter";
+import { prefetchWhatsAppChannelStatus } from "@/services/whatsappChannelStatus";
 
 const SIDEBAR_COLLAPSED_KEY = "jm-admin-sidebar-collapsed";
 
@@ -77,7 +80,7 @@ function SidebarBrand({
         className="mb-5 h-16 w-auto max-w-[13.5rem] object-contain object-left sm:h-16"
       />
       <p className="label-eyebrow">
-        {mode === "whatsapp" ? "WhatsApp Worker" : "Admin"}
+        {mode === "whatsapp" ? "Agents" : "Admin"}
       </p>
     </Link>
   );
@@ -146,6 +149,7 @@ const whatsappNavSections: {
     label: "Workspace",
     items: [
       { href: "/whatsapp", label: "Overview", icon: LayoutDashboard },
+      { href: "/whatsapp/inbox", label: "Inbox", icon: Inbox },
     ],
   },
   {
@@ -155,12 +159,6 @@ const whatsappNavSections: {
       { href: "/whatsapp/webinars", label: "Webinars", icon: CalendarDays },
       { href: "/whatsapp/data", label: "Data", icon: Upload },
       { href: "/whatsapp/knowledge", label: "Knowledge", icon: BookOpen },
-      // Exceptions page hidden for now
-      // {
-      //   href: "/whatsapp/exceptions",
-      //   label: "Exceptions",
-      //   icon: AlertTriangle,
-      // },
     ],
   },
 ];
@@ -206,14 +204,14 @@ function WorkspaceModeToggle({
                 "size-8 rounded-xl",
                 mode === "whatsapp" && "bg-primary/15 text-primary ring-1 ring-primary/25",
               )}
-              aria-label="WhatsApp Worker"
+              aria-label="Agents"
               aria-pressed={mode === "whatsapp"}
               onClick={() => onChange("whatsapp")}
             >
               <MessageSquare className="size-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="right">WhatsApp Worker</TooltipContent>
+          <TooltipContent side="right">Agents</TooltipContent>
         </Tooltip>
       </div>
     );
@@ -247,7 +245,7 @@ function WorkspaceModeToggle({
               : "text-muted-foreground hover:text-foreground",
           )}
         >
-          WhatsApp
+          Agents
         </button>
       </div>
       {mode === "whatsapp" ? (
@@ -256,7 +254,7 @@ function WorkspaceModeToggle({
             Joseph Mews
           </p>
           <p className="truncate text-[11px] text-muted-foreground">
-            WhatsApp Sales · Joe
+            Agents · Joe
           </p>
         </div>
       ) : null}
@@ -553,6 +551,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
     }
   }, [location, mode, setMode, setLocation, canWhatsapp]);
 
+  // Warm Interakt status once for all Agents pages (shared 60s cache).
+  useEffect(() => {
+    if (!canWhatsapp) return;
+    if (!(location === "/whatsapp" || location.startsWith("/whatsapp/"))) return;
+    prefetchWhatsAppChannelStatus();
+  }, [canWhatsapp, location]);
+
   const switchMode = (next: WorkspaceMode) => {
     if (next === mode) return;
     if (next === "whatsapp" && !canWhatsapp) return;
@@ -573,7 +578,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="admin-ambient flex min-h-dvh text-foreground">
+    <div className="admin-ambient flex h-[calc(100dvh-var(--env-banner-height,0px))] max-h-[calc(100dvh-var(--env-banner-height,0px))] overflow-hidden text-foreground">
       {/*
         Desktop sidebar is `fixed` (not sticky). Radix Dialog scroll-lock on
         <body> breaks sticky sidebars and leaves an empty gap on the left.
@@ -589,7 +594,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <aside
         data-admin-sidebar
         className={cn(
-          "glass-sidebar fixed inset-y-0 left-0 z-[60] hidden h-dvh flex-col transition-[width] duration-200 ease-out lg:flex",
+          "glass-sidebar fixed top-[var(--env-banner-height,0px)] bottom-0 left-0 z-[60] hidden h-[calc(100dvh-var(--env-banner-height,0px))] flex-col transition-[width] duration-200 ease-out lg:flex",
           collapsed ? "w-16" : "w-68",
         )}
       >
@@ -625,7 +630,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </Tooltip>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden py-3">
+        <div className="jm-sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
           {canWhatsapp ? (
             <WorkspaceModeToggle
               collapsed={collapsed}
@@ -690,7 +695,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed top-[var(--env-banner-height,0px)] right-0 bottom-0 left-0 z-50 lg:hidden">
           <button
             type="button"
             className="absolute inset-0 bg-background/55 backdrop-blur-sm transition-opacity"
@@ -710,7 +715,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <X className="size-4" />
               </Button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
+            <div className="jm-sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3">
               {canWhatsapp ? (
                 <WorkspaceModeToggle mode={mode} onChange={switchMode} />
               ) : null}
@@ -741,8 +746,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="relative z-[1] flex min-w-0 w-full flex-1 flex-col">
-        <header className="glass-header sticky top-0 z-40 flex w-full items-center gap-3 px-4 py-3 lg:px-8">
+      <div className="relative z-[1] flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="glass-header z-40 flex w-full shrink-0 items-center gap-3 px-4 py-3 lg:px-8">
           <Button
             variant="ghost"
             size="icon"
@@ -756,9 +761,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <p className="truncate text-sm text-muted-foreground">
               {mode === "whatsapp" ? (
                 <>
-                  <span className="sm:hidden">Joe · WhatsApp Sales</span>
+                  <span className="sm:hidden">Joe · Agents</span>
                   <span className="hidden sm:inline">
-                    Joseph Mews · WhatsApp Sales Worker
+                    Joseph Mews · Agents
                   </span>
                 </>
               ) : (
@@ -771,13 +776,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
               )}
             </p>
           </div>
+          {mode === "whatsapp" ? <NotificationCenter /> : null}
           <ThemeSwitcher />
           <div className="hidden min-w-0 rounded-xl bg-white/4 px-3 py-1.5 text-right ring-1 ring-white/8 sm:block">
             <p className="truncate text-sm font-medium">{user?.name}</p>
             <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
           </div>
         </header>
-        <main className="w-full min-w-0 max-w-full flex-1 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-6 lg:px-6 lg:py-4">
           {children}
         </main>
       </div>

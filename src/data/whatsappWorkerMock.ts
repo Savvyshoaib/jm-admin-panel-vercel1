@@ -100,6 +100,8 @@ export type WhatsAppLead = {
   handoffState: HandoffState;
   /** Resume automation only when authorised (demo gate). */
   canResumeAutomation: boolean;
+  /** Model draft when the API sends one. Null when Joe did not return a draft. */
+  suggestedReply?: string | null;
 };
 
 export type AudiencePreview = {

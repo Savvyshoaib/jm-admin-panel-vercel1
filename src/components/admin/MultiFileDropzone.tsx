@@ -26,25 +26,29 @@ const KIND_CONFIG: Record<
   {
     accept: string;
     hint: string;
+    limit: string;
     emptyLabel: string;
     Icon: typeof FileText;
   }
 > = {
   docs: {
-    accept: ".pdf,.doc,.docx,.txt,.rtf,.xls,.xlsx,.ppt,.pptx,.csv",
+    accept: ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv",
     hint: "PDF, Word, Excel, PowerPoint, TXT, CSV",
+    limit: "100 MB per file",
     emptyLabel: "Drop documents here, or click to browse",
     Icon: FileText,
   },
   images: {
-    accept: "image/png,image/jpeg,image/jpg,image/webp,image/gif",
+    accept: ".png,.jpg,.jpeg,.webp,.gif",
     hint: "PNG, JPG, WEBP, GIF",
+    limit: "5 MB per file",
     emptyLabel: "Drop images here, or click to browse",
     Icon: ImageIcon,
   },
   videos: {
-    accept: "video/mp4,video/webm,video/quicktime,video/x-msvideo,.mp4,.webm,.mov,.avi",
-    hint: "MP4, MOV, WEBM, AVI · saved as H.264 MP4",
+    accept: ".mp4,.webm,.mov,.avi",
+    hint: "MP4, WEBM, MOV, AVI",
+    limit: "2 GB per file",
     emptyLabel: "Drop videos here, or click to browse",
     Icon: Film,
   },
@@ -56,24 +60,14 @@ function formatBytes(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const KIND_EXTS: Record<UploadKind, RegExp> = {
+  docs: /\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|csv)$/i,
+  images: /\.(png|jpg|jpeg|webp|gif)$/i,
+  videos: /\.(mp4|webm|mov|avi)$/i,
+};
+
 function matchesKind(file: File, kind: UploadKind): boolean {
-  const name = file.name.toLowerCase();
-  const type = file.type.toLowerCase();
-  if (kind === "images") {
-    return type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(name);
-  }
-  if (kind === "videos") {
-    return type.startsWith("video/") || /\.(mp4|webm|mov|avi)$/i.test(name);
-  }
-  return (
-    type.includes("pdf") ||
-    type.includes("word") ||
-    type.includes("sheet") ||
-    type.includes("presentation") ||
-    type.includes("text") ||
-    type.includes("csv") ||
-    /\.(pdf|docx?|xlsx?|pptx?|txt|rtf|csv)$/i.test(name)
-  );
+  return KIND_EXTS[kind].test(file.name);
 }
 
 function createPending(file: File, kind: UploadKind): PendingUploadFile {
@@ -319,8 +313,7 @@ export function MultiFileDropzone({
             {dragging ? "Drop files to add them" : config.emptyLabel}
           </p>
           <p className="text-xs text-muted-foreground">
-            Multiple files supported · {config.hint}
-            {kind === "videos" ? " · Plays on iPhone, Android, and every browser" : ""}
+            Multiple files supported · {config.hint} · {config.limit}
           </p>
         </div>
         <input
