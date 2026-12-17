@@ -124,8 +124,6 @@ export function InboxSidebar({
   conversations,
   view,
   onView,
-  search,
-  onSearch,
   viewerName,
   onClose,
   className,
@@ -133,8 +131,6 @@ export function InboxSidebar({
   conversations: Conversation[];
   view: InboxView;
   onView: (next: InboxView) => void;
-  search: string;
-  onSearch: (value: string) => void;
   viewerName: string | null;
   onClose?: () => void;
   className?: string;
@@ -163,20 +159,7 @@ export function InboxSidebar({
       aria-label="Inbox folders"
     >
       <div className="flex items-center gap-1.5 px-3 py-2.5">
-        <label className="relative block min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => onSearch(e.target.value)}
-            placeholder="Search conversations"
-            aria-label="Search conversations"
-            className="glass-input h-8 w-full rounded-lg border border-input pr-2 pl-8 text-[13px] outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring"
-          />
-        </label>
+        <p className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Folders</p>
         {onClose ? (
           <Button
             type="button"

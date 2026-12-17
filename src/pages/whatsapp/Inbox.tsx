@@ -20,10 +20,13 @@ import type {
 } from "@/data/whatsappWorkerMock";
 import { ApiError } from "@/lib/apiClient";
 import {
+  ATTENTION_REASONS,
   buildConversation,
   filterConversations,
   FOLDERS,
+  NO_ADVANCED_FILTERS,
   tabCounts,
+  type AdvancedFilters,
   type Conversation,
   type FolderId,
   type ListTab,
@@ -39,9 +42,10 @@ import { cn } from "@/lib/utils";
 import type { InternalUser } from "@/models";
 import { fetchAgents } from "@/services/usersApi";
 import {
+  fetchAllWhatsAppLeadMessages,
+  fetchAllWhatsAppLeads,
   fetchKnowledgeDocuments,
-  fetchWhatsAppLeadMessages,
-  fetchWhatsAppLeads,
+  fetchWhatsAppLeadThread,
   fetchWhatsAppWebinars,
   handoffWhatsAppLead,
   resumeWhatsAppLeadHandoff,
@@ -65,7 +69,11 @@ function mergeMessages(
   for (const m of incoming) if (m.id) byId.set(m.id, m);
   const now = Date.now();
   for (const m of current) {
-    if (!m.id.startsWith("local-")) continue;
+    if (!m.id.startsWith("local-")) {
+      // Keep history already loaded (the poll only re-reads the first and last pages).
+      if (m.id && !byId.has(m.id)) byId.set(m.id, m);
+      continue;
+    }
     if (now - new Date(m.at).getTime() > 60_000) continue;
     const echoed = incoming.some(
       (row) => row.role === m.role && row.body.trim() === m.body.trim() &&
@@ -106,26 +114,38 @@ export function WhatsAppInboxPage() {
     const folder = q.get("folder");
     const status = q.get("status");
     const tabs: ListTab[] = ["mine", "unassigned", "all"];
+    const attention = q.get("attention");
+    const sorts: SortId[] = ["latest", "waiting", "priority", "attention"];
     const statuses: StatusFilter[] = ["open", "pending", "snoozed", "resolved"];
     return {
       tab: tabs.find((t) => t === tab) ?? "all",
       folder: (FOLDERS.find((f) => f.id === folder)?.id ?? "all") as FolderId,
       status: statuses.find((s) => s === status) ?? ("all" as StatusFilter),
       assignee: q.get("assignee")?.trim() || null,
+      attention:
+        attention === "any" || ATTENTION_REASONS.some((r) => r.id === attention) ? attention! : "all",
+      sort: sorts.find((s) => s === q.get("sort")) ?? ("latest" as SortId),
     };
     // Only the first render seeds the view; later navigation keeps the user's own filters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [view, setView] = useState<InboxView>({ tab: initial.tab, folder: initial.folder, label: null, assignee: initial.assignee });
   const [status, setStatus] = useState<StatusFilter>(initial.status);
-  const [sort, setSort] = useState<SortId>("latest");
+  const [sort, setSort] = useState<SortId>(initial.sort);
   const [search, setSearch] = useState("");
+  const [advanced, setAdvanced] = useState<AdvancedFilters>({
+    ...NO_ADVANCED_FILTERS,
+    attention: initial.attention,
+  });
+  const [pool, setPool] = useState({ total: 0, truncated: false });
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
   const [contactMobileOpen, setContactMobileOpen] = useState(false);
 
   const selectedId = params.id ? decodeURIComponent(params.id) : null;
   const [messages, setMessages] = useState<WhatsAppThreadMessage[]>([]);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [threadTotal, setThreadTotal] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [threadTab, setThreadTab] = useState<ThreadTab>("messages");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [composerMode, setComposerMode] = useState<ComposerMode>("reply");
@@ -140,10 +160,11 @@ export function WhatsAppInboxPage() {
     setError(null);
     try {
       const [leadRes, webinarRes] = await Promise.all([
-        fetchWhatsAppLeads({ limit: 200, offset: 0 }),
+        fetchAllWhatsAppLeads(),
         fetchWhatsAppWebinars({ limit: 50, offset: 0 }).catch(() => ({ items: [] as WhatsAppWebinar[] })),
       ]);
       setLeads(leadRes.items);
+      setPool({ total: leadRes.total, truncated: leadRes.truncated });
       setWebinars(webinarRes.items);
     } catch (err) {
       const message = errorText(err, "Unable to load conversations.");
@@ -197,8 +218,9 @@ export function WhatsAppInboxPage() {
         search,
         viewerName,
         sort,
+        advanced,
       }),
-    [conversations, view, status, search, viewerName, sort],
+    [conversations, view, status, search, viewerName, sort, advanced],
   );
   const counts = useMemo(() => tabCounts(conversations, viewerName), [conversations, viewerName]);
   const selected = useMemo(
@@ -211,6 +233,7 @@ export function WhatsAppInboxPage() {
   useEffect(() => {
     messagesRef.current = [];
     setMessages([]);
+    setThreadTotal(0);
     setThreadTab("messages");
     if (!selectedId) return;
     inboxActions.markRead(selectedId);
@@ -222,11 +245,12 @@ export function WhatsAppInboxPage() {
       if (cancelled || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
       try {
-        const res = await fetchWhatsAppLeadMessages(selectedId, { limit: 100, offset: 0 });
+        const res = await fetchWhatsAppLeadThread(selectedId);
         if (cancelled) return;
         const merged = mergeMessages(messagesRef.current, res.items);
         messagesRef.current = merged;
         setMessages(merged);
+        setThreadTotal(res.total);
       } catch {
         /* next poll retries */
       } finally {
@@ -277,6 +301,24 @@ export function WhatsAppInboxPage() {
     () => (selectedId ? executionLog.filter((row) => row.leadId === selectedId) : []),
     [executionLog, selectedId],
   );
+
+  const loadHistory = async () => {
+    if (!selectedId) return;
+    const leadId = selectedId;
+    setHistoryLoading(true);
+    try {
+      const res = await fetchAllWhatsAppLeadMessages(leadId);
+      if (leadId !== selectedId) return;
+      const merged = mergeMessages(messagesRef.current, res.items);
+      messagesRef.current = merged;
+      setMessages(merged);
+      setThreadTotal(res.total);
+    } catch (err) {
+      toast.error(errorText(err, "Could not load earlier messages."));
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
 
   const select = (id: string) => setLocation(`/whatsapp/inbox/${encodeURIComponent(id)}`);
   const draft = selectedId ? drafts[selectedId] ?? "" : "";
@@ -430,8 +472,6 @@ export function WhatsAppInboxPage() {
           setView(next);
           setSidebarMobileOpen(false);
         }}
-        search={search}
-        onSearch={setSearch}
         viewerName={viewerName}
         onClose={() => {
           setSidebarMobileOpen(false);
@@ -457,6 +497,14 @@ export function WhatsAppInboxPage() {
       {/* List */}
       <ConversationList
         conversations={filtered}
+        poolSize={conversations.length}
+        poolTruncated={pool.truncated}
+        poolTotal={pool.total}
+        resetKey={JSON.stringify([view, status, sort, search, advanced])}
+        search={search}
+        onSearch={setSearch}
+        advanced={advanced}
+        onAdvanced={setAdvanced}
         counts={counts}
         tab={view.tab}
         onTab={(tab) => setView((v) => ({ ...v, tab }))}
@@ -548,6 +596,9 @@ export function WhatsAppInboxPage() {
                   notes={notes}
                   personSentIds={personSentIds}
                   loading={threadLoading}
+                  totalMessages={threadTotal}
+                  loadingHistory={historyLoading}
+                  onLoadHistory={() => void loadHistory()}
                 />
                 <Composer
                   conversation={selected}

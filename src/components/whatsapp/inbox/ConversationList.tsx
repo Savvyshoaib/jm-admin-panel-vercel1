@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpDown,
   Check,
@@ -16,7 +17,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { InboxSearchBar } from "@/components/whatsapp/inbox/InboxSearchBar";
 import type {
+  AdvancedFilters,
   Conversation,
   ListTab,
   SortId,
@@ -39,6 +42,7 @@ const SORTS: { id: SortId; label: string }[] = [
   { id: "latest", label: "Last activity" },
   { id: "waiting", label: "Waiting longest" },
   { id: "priority", label: "Priority" },
+  { id: "attention", label: "Most urgent" },
 ];
 
 const STATUS_DOT: Record<Conversation["status"], string> = {
@@ -190,8 +194,19 @@ function Row({
   );
 }
 
+/** Rows rendered at a time. More load as the list is scrolled. */
+export const LIST_PAGE_SIZE = 50;
+
 export function ConversationList({
   conversations,
+  poolSize,
+  poolTruncated,
+  poolTotal,
+  resetKey,
+  search,
+  onSearch,
+  advanced,
+  onAdvanced,
   counts,
   tab,
   onTab,
@@ -209,6 +224,16 @@ export function ConversationList({
   className,
 }: {
   conversations: Conversation[];
+  /** Conversations loaded before filters, for "x of y". */
+  poolSize: number;
+  poolTruncated: boolean;
+  poolTotal: number;
+  /** Changes whenever the filters change, so the window snaps back to the top. */
+  resetKey: string;
+  search: string;
+  onSearch: (value: string) => void;
+  advanced: AdvancedFilters;
+  onAdvanced: (next: AdvancedFilters) => void;
   counts: Record<ListTab, number>;
   tab: ListTab;
   onTab: (tab: ListTab) => void;
@@ -231,6 +256,32 @@ export function ConversationList({
     { id: "all", label: "All" },
   ];
   const statusLabel = STATUS_FILTERS.find((s) => s.id === status)?.label ?? "All statuses";
+
+  // Render a window of rows and grow it on scroll; thousands of rows at once
+  // make every poll and keystroke slow.
+  const [visible, setVisible] = useState(LIST_PAGE_SIZE);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    setVisible(LIST_PAGE_SIZE);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [resetKey]);
+  const shown = conversations.slice(0, visible);
+  const remaining = conversations.length - shown.length;
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || remaining <= 0 || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible((v) => v + LIST_PAGE_SIZE);
+        }
+      },
+      { root: scrollRef.current, rootMargin: "200px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [remaining, shown.length]);
 
   return (
     <section
@@ -308,6 +359,13 @@ export function ConversationList({
         </Button>
       </header>
 
+      <InboxSearchBar
+        search={search}
+        onSearch={onSearch}
+        advanced={advanced}
+        onAdvanced={onAdvanced}
+      />
+
       <div className="flex items-center gap-1 border-b border-white/8 px-2" role="tablist" aria-label="Assignment">
         {tabs.map((t) => (
           <button
@@ -336,7 +394,7 @@ export function ConversationList({
         ))}
       </div>
 
-      <div className="jm-scroll min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="jm-scroll min-h-0 flex-1 overflow-y-auto">
         {loading ? (
           <ul className="animate-pulse">
             {Array.from({ length: 7 }).map((_, i) => (
@@ -357,7 +415,7 @@ export function ConversationList({
           </div>
         ) : (
           <ul>
-            {conversations.map((conversation) => (
+            {shown.map((conversation) => (
               <Row
                 key={conversation.id}
                 conversation={conversation}
@@ -366,9 +424,40 @@ export function ConversationList({
                 onSelect={onSelect}
               />
             ))}
+            {remaining > 0 ? (
+              <li ref={sentinelRef} className="px-3 py-3 text-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 rounded-lg text-xs text-muted-foreground"
+                  onClick={() => setVisible((v) => v + LIST_PAGE_SIZE)}
+                >
+                  Show {Math.min(remaining, LIST_PAGE_SIZE)} more ({remaining} left)
+                </Button>
+              </li>
+            ) : null}
           </ul>
         )}
       </div>
+
+      {!loading ? (
+        <footer className="flex items-center justify-between gap-2 border-t border-white/8 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span className="tabular-nums">
+            {conversations.length === poolSize
+              ? `${poolSize.toLocaleString()} conversation${poolSize === 1 ? "" : "s"}`
+              : `${conversations.length.toLocaleString()} of ${poolSize.toLocaleString()}`}
+          </span>
+          {poolTruncated ? (
+            <span
+              className="text-amber-300"
+              title="The pool is larger than the inbox loads. Narrow it with search or filters."
+            >
+              Loaded {poolSize.toLocaleString()} of {poolTotal.toLocaleString()}
+            </span>
+          ) : null}
+        </footer>
+      ) : null}
     </section>
   );
 }

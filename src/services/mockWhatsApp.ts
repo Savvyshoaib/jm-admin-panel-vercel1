@@ -593,11 +593,227 @@ function seed(): Store {
   };
 }
 
+
+// ------------------------------------------------------------------ scale
+
+/** Small deterministic PRNG so a given lead count always yields the same data. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FIRST_NAMES = [
+  "Amelia", "Noah", "Layla", "Oliver", "Zara", "Harry", "Imogen", "Yusuf", "Chloe", "Rahul",
+  "Sophie", "Omar", "Grace", "Kwame", "Isla", "Daniel", "Mei", "Leo", "Nadia", "Callum",
+  "Hannah", "Tariq", "Freya", "Ibrahim", "Ruby", "Dmitri", "Aisha", "Ewan", "Priyanka", "Jack",
+];
+const LAST_NAMES = [
+  "Smith", "Ahmed", "Taylor", "Khan", "Brown", "Patel", "Wilson", "Hussain", "Evans", "Singh",
+  "Thomas", "Ali", "Roberts", "Chowdhury", "Walker", "Mahmood", "Wright", "Begum", "Green", "Nasser",
+  "Hall", "Rahman", "Wood", "Iqbal", "Clarke", "Haddad", "Jackson", "Malik", "Cooper", "Farah",
+];
+const SOURCES = [
+  "Birmingham investor guide",
+  "How to Invest in UK Property webinar",
+  "Dubai off-plan briefing",
+  "Leeds off-plan campaign",
+  "Referral",
+  "CSV import — scale test",
+  "Website enquiry",
+];
+const LOCATIONS_UK = ["Birmingham", "Leeds", "Manchester", "Liverpool", "Sheffield", "London"];
+const LOCATIONS_UAE = ["Dubai Marina", "Downtown Dubai", "Abu Dhabi", "Business Bay"];
+
+type Shape = Pick<
+  WhatsAppLead,
+  | "status"
+  | "stage"
+  | "interest"
+  | "readiness"
+  | "bookingState"
+  | "handoffState"
+  | "handoffRequested"
+  | "canResumeAutomation"
+  | "optedOut"
+  | "whatsappConsent"
+>;
+
+const SHAPES: { weight: number; shape: Partial<Shape> & Pick<Shape, "status" | "stage"> }[] = [
+  { weight: 22, shape: { status: "Not Contacted", stage: "Lead" } },
+  { weight: 16, shape: { status: "Contacted", stage: "Contacted - awaiting reply" } },
+  { weight: 18, shape: { status: "Active Conversation", stage: "Qualification", interest: "High" } },
+  { weight: 8, shape: { status: "No Response", stage: "No response", interest: "Low" } },
+  { weight: 7, shape: { status: "Nurture", stage: "Nurture", interest: "Medium" } },
+  { weight: 7, shape: { status: "High Intent", stage: "High intent", interest: "High", readiness: "Ready Now" } },
+  { weight: 5, shape: { status: "Link Sent", stage: "Booking - link sent", interest: "High", bookingState: "link_sent" } },
+  { weight: 4, shape: { status: "Awaiting Booking", stage: "Booking - awaiting", bookingState: "awaiting" } },
+  { weight: 4, shape: { status: "Verified Booked", stage: "Booked", interest: "High", bookingState: "verified", handoffState: "success" } },
+  { weight: 5, shape: { status: "Human Handoff", stage: "Handoff - pending", handoffRequested: true, handoffState: "pending", canResumeAutomation: true } },
+  { weight: 1, shape: { status: "Human Handoff", stage: "Handoff - review", handoffRequested: true, handoffState: "pending", canResumeAutomation: false } },
+  { weight: 3, shape: { status: "Opted Out", stage: "Closed", optedOut: true, whatsappConsent: false } },
+];
+
+function pickWeighted<T extends { weight: number }>(rows: T[], r: number): T {
+  const total = rows.reduce((n, row) => n + row.weight, 0);
+  let at = r * total;
+  for (const row of rows) {
+    at -= row.weight;
+    if (at < 0) return row;
+  }
+  return rows[rows.length - 1]!;
+}
+
+const LEAD_LINES = [
+  "Thanks, can you send more detail on the Birmingham units?",
+  "What would the monthly mortgage payment look like?",
+  "Is the service charge included in that yield?",
+  "I'm travelling this week. Can we speak Thursday?",
+  "Do you have anything with parking?",
+  "What's the minimum deposit?",
+  "Can I see floor plans?",
+  "Are these freehold or leasehold?",
+  "How long until completion?",
+  "Sounds interesting, tell me more.",
+];
+const JOE_LINES = [
+  "Happy to help. Here's a short summary of what's available.",
+  "Good question. I'll check and come straight back to you.",
+  "A consultation is the quickest way to see the numbers. Want a link?",
+  "Understood. Is a call or a message better for you?",
+  "Thanks for the reply. What budget range are you working with?",
+  "Here are the next steps for reserving a unit.",
+];
+
+/**
+ * Append `count` deterministic synthetic leads (with threads) to the store.
+ * Used by `VITE_MOCK_WHATSAPP_LEAD_COUNT` and by tests to exercise paging.
+ * Every 97th generated lead gets a 250-message thread.
+ */
+export function seedMockWhatsAppScale(count: number): void {
+  const n = Math.max(0, Math.min(Math.floor(count), 20_000));
+  if (n === 0) return;
+  const rand = mulberry32(7919 + n);
+  const now = Date.now();
+  const owners = [MOCK_ADMIN_OWNER, MOCK_AGENT_OWNER, null, null];
+  const ukWebinar = store.webinars.find((w) => w.market === "UK");
+  const uaeWebinar = store.webinars.find((w) => w.market === "UAE");
+  const startIndex = store.leads.length;
+
+  for (let i = 0; i < n; i++) {
+    const first = FIRST_NAMES[Math.floor(rand() * FIRST_NAMES.length)]!;
+    const last = LAST_NAMES[Math.floor(rand() * LAST_NAMES.length)]!;
+    const uae = rand() < 0.2;
+    const both = !uae && rand() < 0.08;
+    const market: WhatsAppLead["market"] = uae ? "UAE" : both ? "UK + UAE" : "UK";
+    const idx = startIndex + i;
+    const id = `lead-gen-${String(idx).padStart(5, "0")}`;
+    const phone = uae
+      ? `+97150${String(1_000_000 + idx).slice(-7)}`
+      : `+44770${String(1_000_000 + idx).slice(-7)}`;
+    const { shape } = pickWeighted(SHAPES, rand());
+    const owner = shape.status === "Not Contacted" ? null : owners[Math.floor(rand() * owners.length)]!;
+    const contacted = shape.status !== "Not Contacted";
+    const lastContact = contacted ? now - Math.floor(rand() * 30 * DAY) : null;
+    const replied = contacted && shape.status !== "No Response" && rand() < 0.75;
+    const lastReply = replied && lastContact ? lastContact + Math.floor(rand() * 2 * HOUR) : null;
+    const locs = (uae ? LOCATIONS_UAE : LOCATIONS_UK).filter(() => rand() < 0.4);
+    const booking = shape.bookingState ?? "none";
+
+    const created = lead({
+      id,
+      name: `${first} ${last}`,
+      email: `${first}.${last}${idx}@example.com`.toLowerCase(),
+      phone,
+      market,
+      budget: rand() < 0.85 ? Math.round((100 + rand() * 900) / 10) * 10_000 : null,
+      interest: shape.interest ?? (["Medium", "Low", "Unknown"] as const)[Math.floor(rand() * 3)]!,
+      readiness: shape.readiness ?? (["Near Term", "Exploring", "Unknown"] as const)[Math.floor(rand() * 3)]!,
+      status: shape.status,
+      stage: shape.stage,
+      source: SOURCES[Math.floor(rand() * SOURCES.length)]!,
+      ownerName: owner,
+      assignedRep: owner ?? "Unassigned",
+      ownerStatus: owner ? "assigned" : "missing",
+      conversationSummary: contacted
+        ? `${first} is ${shape.status.toLowerCase()}. ${locs.length ? `Interested in ${locs.join(", ")}.` : "Location not yet captured."}`
+        : "Imported. Joe has not messaged yet.",
+      lastContactedAt: lastContact ? new Date(lastContact).toISOString() : null,
+      lastResponseAt: lastReply ? new Date(lastReply).toISOString() : null,
+      handoffRequested: shape.handoffRequested ?? false,
+      handoffState: shape.handoffState ?? "none",
+      canResumeAutomation: shape.canResumeAutomation ?? false,
+      optedOut: shape.optedOut ?? false,
+      whatsappConsent: shape.whatsappConsent ?? rand() < 0.93,
+      preferredLocations: locs,
+      funding: rand() < 0.5 ? "Mortgage" : "Cash",
+      timeline: ["Within 3 months", "Within 6 months", "Within 12 months"][Math.floor(rand() * 3)]!,
+      completeness: (["complete", "partial", "unknown"] as const)[Math.floor(rand() * 3)]!,
+      bookingState: booking,
+      bookingEvidence: booking === "verified" ? `Calendly ref CAL-${70000 + idx}` : null,
+      hasConflict: rand() < 0.02,
+      conflictReason: null,
+    });
+    if (created.hasConflict) created.conflictReason = "Phone matches another lead";
+    store.leads.push(created);
+
+    // Thread: oldest first, ending at the lead's last activity.
+    const longThread = i % 97 === 0 && contacted;
+    const total = !contacted ? 0 : longThread ? 250 : 2 + Math.floor(rand() * 7);
+    const end = Math.max(lastReply ?? 0, lastContact ?? 0) || now;
+    const thread: WhatsAppThreadMessage[] = [];
+    for (let m = 0; m < total; m++) {
+      const at = new Date(end - (total - 1 - m) * (longThread ? 20 * MIN : 3 * MIN)).toISOString();
+      const fromLead = m % 2 === 1 && (replied || m < total - 1);
+      thread.push(
+        msg(
+          id,
+          m + 1,
+          fromLead ? "lead" : "joe",
+          fromLead
+            ? LEAD_LINES[Math.floor(rand() * LEAD_LINES.length)]!
+            : JOE_LINES[Math.floor(rand() * JOE_LINES.length)]!,
+          at,
+          fromLead ? undefined : "read",
+        ),
+      );
+    }
+    store.messages[id] = thread;
+
+    const eligible = created.whatsappConsent && !created.optedOut;
+    for (const w of [ukWebinar, uaeWebinar]) {
+      if (!w) continue;
+      const wanted = w.market === "UAE" ? "uae" : "uk";
+      if (market.toLowerCase().includes(wanted)) {
+        w.relevantLeadIds.push(id);
+        w.audience.total += 1;
+        w.audience.matching += 1;
+        if (created.whatsappConsent) w.audience.whatsappEligible += 1;
+        if (!created.whatsappConsent && !created.optedOut) w.audience.excludedNoConsent += 1;
+        if (created.optedOut) w.audience.optedOut += 1;
+        if (eligible) w.audience.finalAudience += 1;
+      }
+    }
+  }
+}
+
+function envLeadCount(): number {
+  const raw = Number(import.meta.env.VITE_MOCK_WHATSAPP_LEAD_COUNT);
+  return Number.isFinite(raw) && raw > 0 ? raw : 0;
+}
+
 let store: Store = seed();
+seedMockWhatsAppScale(envLeadCount());
 
 /** Re-seed the store. Used by tests and the "reset" escape hatch in dev tools. */
-export function resetMockWhatsApp(): void {
+export function resetMockWhatsApp(options?: { extraLeads?: number }): void {
   store = seed();
+  seedMockWhatsAppScale(options?.extraLeads ?? envLeadCount());
 }
 
 // ---------------------------------------------------------------- helpers

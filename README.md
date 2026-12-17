@@ -68,6 +68,7 @@ Sign in with `admin@josephmews.com` (seed password in `src/data/mock-data.json`)
 
 - Admin data (users, properties, investors) persists in `localStorage`. The WhatsApp store (`src/services/mockWhatsApp.ts`) is in memory only: sends, handoff, resume and bookings stick until you reload, then it re-seeds.
 - The seed leads cover every inbox state and are owned by the mock users `Ops Admin` and `Alex Agent`, so the inbox "Mine" tab has content for the admin account.
+- Scale test: set `VITE_MOCK_WHATSAPP_LEAD_COUNT=2500` in `.env.mock` to add that many synthetic leads (deterministic, with threads; every 97th has 250 messages) and exercise paging, search and filters.
 - Every exported function in `src/services/whatsappApi.ts` branches on `USE_MOCK_DATA`; keep new WhatsApp endpoints behind the same branch.
 
 ### Scripts

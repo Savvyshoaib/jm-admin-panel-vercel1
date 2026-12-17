@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_USE_API_PROXY?: string;
   /** When true, app uses src/data/mock-data.json + localStorage mocks. Default/false = live APIs. */
   readonly VITE_USE_MOCK_DATA?: string;
+  /** Mock mode only: extra synthetic WhatsApp leads for scale testing (e.g. 2000). */
+  readonly VITE_MOCK_WHATSAPP_LEAD_COUNT?: string;
 }
 
 interface ImportMeta {

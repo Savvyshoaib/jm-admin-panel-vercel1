@@ -11,10 +11,13 @@ import { ApiError } from "@/lib/apiClient";
 import { automationMode } from "@/lib/whatsappOps";
 import {
   bookWhatsAppLead,
+  fetchAllWhatsAppLeadMessages,
+  fetchAllWhatsAppLeads,
   fetchKnowledgeDocuments,
   fetchWhatsAppChannelStatus,
   fetchWhatsAppLead,
   fetchWhatsAppLeadMessages,
+  fetchWhatsAppLeadThread,
   fetchWhatsAppLeads,
   fetchWhatsAppOverview,
   fetchWhatsAppWebinarMatches,
@@ -179,5 +182,60 @@ describe("mock WhatsApp store", () => {
     items[0]!.name = "Mutated";
     const { items: fresh } = await fetchWhatsAppLeads();
     expect(fresh[0]!.name).not.toBe("Mutated");
+  });
+});
+
+describe("mock WhatsApp store at scale", () => {
+  it("loads the whole pool across pages, not just the first 200", async () => {
+    resetMockWhatsApp({ extraLeads: 650 });
+    const first = await fetchWhatsAppLeads({ limit: 200, offset: 0 });
+    expect(first.items).toHaveLength(200);
+    expect(first.total).toBe(658);
+
+    const pool = await fetchAllWhatsAppLeads();
+    expect(pool.items).toHaveLength(658);
+    expect(pool.total).toBe(658);
+    expect(pool.truncated).toBe(false);
+    expect(new Set(pool.items.map((l) => l.id)).size).toBe(658);
+  });
+
+  it("flags a truncated pool when the cap stops the walk", async () => {
+    resetMockWhatsApp({ extraLeads: 650 });
+    const pool = await fetchAllWhatsAppLeads({ max: 400 });
+    expect(pool.items).toHaveLength(400);
+    expect(pool.total).toBe(658);
+    expect(pool.truncated).toBe(true);
+  });
+
+  it("generates deterministic data with unique phone numbers", async () => {
+    resetMockWhatsApp({ extraLeads: 300 });
+    const a = (await fetchAllWhatsAppLeads()).items.map((l) => `${l.id}|${l.name}|${l.status}`);
+    resetMockWhatsApp({ extraLeads: 300 });
+    const poolB = await fetchAllWhatsAppLeads();
+    expect(poolB.items.map((l) => `${l.id}|${l.name}|${l.status}`)).toEqual(a);
+    expect(new Set(poolB.items.map((l) => l.phone)).size).toBe(poolB.items.length);
+  });
+
+  it("opens a long thread with both ends, then loads full history on request", async () => {
+    resetMockWhatsApp({ extraLeads: 100 });
+    const { items: leads } = await fetchAllWhatsAppLeads();
+    // Every 97th generated lead carries a 250-message thread.
+    let target: string | null = null;
+    for (const l of leads) {
+      const t = await fetchWhatsAppLeadMessages(l.id, { limit: 1, offset: 0 });
+      if (t.total === 250) {
+        target = l.id;
+        break;
+      }
+    }
+    expect(target).not.toBeNull();
+
+    const opened = await fetchWhatsAppLeadThread(target!);
+    expect(opened.total).toBe(250);
+    expect(opened.items).toHaveLength(200);
+    const full = await fetchAllWhatsAppLeadMessages(target!);
+    expect(full.items).toHaveLength(250);
+    // Newest message is always present in the opened view.
+    expect(opened.items.at(-1)?.id).toBe(full.items.at(-1)?.id);
   });
 });

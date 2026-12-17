@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WhatsAppLead } from "@/data/whatsappWorkerMock";
 import type { InternalUser } from "@/models";
-import { buildConversation } from "@/lib/inboxModel";
+import { buildConversation, filterConversations, NO_ADVANCED_FILTERS } from "@/lib/inboxModel";
 import {
   agentWorkload,
   attentionFeed,
@@ -115,5 +115,32 @@ describe("attentionFeed", () => {
       ["a", "handoff"],
       ["b", "overdue"],
     ]);
+  });
+
+  const queue = [
+    conv(lead({ id: "new", lastResponseAt: iso(40) })),
+    conv(lead({ id: "oldest", lastResponseAt: iso(5000) })),
+    conv(lead({ id: "mid", lastResponseAt: iso(300) })),
+    conv(lead({ id: "person-replied", handoffState: "pending", canResumeAutomation: true, lastResponseAt: iso(900), lastContactedAt: iso(800) })),
+    conv(lead({ id: "person-waiting", handoffState: "pending", canResumeAutomation: true, lastResponseAt: iso(10) })),
+    conv(lead({ id: "follow", lastContactedAt: iso(600) })),
+  ];
+  const expected = ["person-waiting", "person-replied", "oldest", "mid", "new", "follow"];
+
+  it("puts the longest wait first within each reason", () => {
+    expect(attentionFeed(queue).map((r) => r.conversation.id)).toEqual(expected);
+  });
+
+  it("opens in the inbox as the same people in the same order", () => {
+    const view = (attention: string) =>
+      filterConversations([...queue, ...rows.filter((r) => r.status === "resolved")], {
+        tab: "all",
+        status: "all",
+        folder: "all",
+        sort: "attention",
+        advanced: { ...NO_ADVANCED_FILTERS, attention },
+      }).map((c) => c.id);
+    expect(view("any")).toEqual(expected);
+    expect(view("overdue")).toEqual(["oldest", "mid", "new"]);
   });
 });

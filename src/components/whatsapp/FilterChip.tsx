@@ -25,7 +25,7 @@ export function FilterChip({
     >
       {label}
       {count !== undefined ? (
-        <span className="tabular-nums opacity-80">{count}</span>
+        <span className="tabular-nums opacity-80">{count.toLocaleString()}</span>
       ) : null}
     </button>
   );

@@ -23,9 +23,11 @@ import {
 import { inboxActions, useInboxState } from "@/lib/inboxState";
 import { formatRelativeTime, useNow, useReplySla } from "@/lib/whatsappOps";
 import { cn } from "@/lib/utils";
-import { fetchWhatsAppLeads } from "@/services/whatsappApi";
+import { fetchAllWhatsAppLeads } from "@/services/whatsappApi";
 
 const POLL_MS = 45_000;
+/** The bell is a glance, not a work queue: the rest is in the inbox. */
+const MAX_ROWS = 20;
 
 const KIND_META: Record<NotificationKind, { icon: typeof Bell; tone: string }> = {
   handoff: { icon: HandHelping, tone: "bg-destructive/15 text-destructive" },
@@ -53,7 +55,7 @@ export function NotificationCenter() {
     let cancelled = false;
     const load = async () => {
       try {
-        const result = await fetchWhatsAppLeads({ limit: 200, offset: 0 });
+        const result = await fetchAllWhatsAppLeads();
         if (!cancelled) setLeads(result.items);
       } catch {
         /* keep the last list */
@@ -150,7 +152,7 @@ export function NotificationCenter() {
                 )}
               >
                 {t}
-                {t === "unread" && unread.length ? ` (${unread.length})` : ""}
+                {t === "unread" && unread.length ? ` (${unread.length > 99 ? "99+" : unread.length})` : ""}
               </button>
             ))}
           </div>
@@ -173,7 +175,7 @@ export function NotificationCenter() {
           </p>
         ) : (
           <ul className="jm-scroll max-h-[26rem] overflow-y-auto py-1">
-            {rows.map((n) => {
+            {rows.slice(0, MAX_ROWS).map((n) => {
               const meta = KIND_META[n.kind];
               return (
                 <li key={n.id}>
@@ -212,7 +214,9 @@ export function NotificationCenter() {
             }}
             className="block w-full rounded-lg px-2 py-1.5 text-center text-xs font-medium text-primary hover:bg-white/6"
           >
-            Open inbox
+            {rows.length > MAX_ROWS
+              ? `${(rows.length - MAX_ROWS).toLocaleString()} more. Open inbox`
+              : "Open inbox"}
           </button>
         </div>
       </PopoverContent>

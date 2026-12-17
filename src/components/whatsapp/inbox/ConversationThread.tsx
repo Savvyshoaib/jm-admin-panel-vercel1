@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from "react";
-import { Bot, Check, CheckCheck, Loader2, StickyNote, UserRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bot, Check, CheckCheck, History, Loader2, Search, StickyNote, UserRound, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { WhatsAppMsgStatus, WhatsAppThreadMessage } from "@/data/whatsappWorkerMock";
 import type { Conversation, PrivateNote } from "@/lib/inboxModel";
 import { buildTimeline } from "@/lib/inboxModel";
@@ -109,6 +110,9 @@ export function ConversationThread({
   notes,
   personSentIds,
   loading,
+  totalMessages,
+  loadingHistory,
+  onLoadHistory,
 }: {
   conversation: Conversation;
   messages: WhatsAppThreadMessage[];
@@ -116,27 +120,91 @@ export function ConversationThread({
   /** Message ids a person sent from this inbox (the API does not attribute senders yet). */
   personSentIds: ReadonlySet<string>;
   loading: boolean;
+  /** Messages the API holds for this lead; more than `messages.length` means older history is unloaded. */
+  totalMessages: number;
+  loadingHistory: boolean;
+  onLoadHistory: () => void;
 }) {
+  const [find, setFind] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const rows = useMemo(() => buildTimeline(messages, notes, londonDateKey), [messages, notes]);
   const signature = rows.map((r) => r.key).join("|");
+  const query = find.trim().toLowerCase();
+  // Find-in-thread keeps matching messages (and their day headings) only.
+  const visibleRows = useMemo(() => {
+    if (!query) return rows;
+    const out: typeof rows = [];
+    let day: (typeof rows)[number] | null = null;
+    for (const row of rows) {
+      if (row.kind === "day") {
+        day = row;
+        continue;
+      }
+      const text = row.kind === "note" ? row.note.body : row.message.body;
+      if (!text.toLowerCase().includes(query)) continue;
+      if (day) {
+        out.push(day);
+        day = null;
+      }
+      out.push(row);
+    }
+    return out;
+  }, [rows, query]);
+  const matchCount = visibleRows.filter((r) => r.kind !== "day").length;
+  const hasOlder = totalMessages > messages.length;
 
   useEffect(() => {
     stick.current = true;
+    setFind("");
   }, [conversation.id]);
 
   useEffect(() => {
-    if (!stick.current) return;
+    if (!stick.current || query) return;
     const el = scroller.current;
     if (!el) return;
     const frame = requestAnimationFrame(() => {
       el.scrollTo({ top: el.scrollHeight });
     });
     return () => cancelAnimationFrame(frame);
-  }, [signature, conversation.id]);
+  }, [signature, conversation.id, query]);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {rows.length > 0 ? (
+        <div className="flex items-center gap-2 border-b border-white/8 px-4 py-1.5">
+          <label className="relative block min-w-0 max-w-xs flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              placeholder="Find in this conversation"
+              aria-label="Find in this conversation"
+              className="glass-input h-7 w-full rounded-lg border border-input pr-7 pl-8 text-xs outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring"
+            />
+            {find ? (
+              <button
+                type="button"
+                aria-label="Clear find"
+                onClick={() => setFind("")}
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+          </label>
+          {query ? (
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {matchCount} match{matchCount === 1 ? "" : "es"}
+              {hasOlder ? " in loaded messages" : ""}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     <div
       ref={scroller}
       className="jm-scroll relative min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_top,rgba(252,193,29,0.05),transparent_50%)] px-4 py-4"
@@ -160,7 +228,28 @@ export function ConversationThread({
         </div>
       ) : (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
-          {rows.map((row) =>
+          {hasOlder ? (
+            <div className="flex justify-center pb-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 rounded-full text-[11px]"
+                disabled={loadingHistory}
+                onClick={onLoadHistory}
+              >
+                {loadingHistory ? <Loader2 className="size-3 animate-spin" /> : <History className="size-3" />}
+                Load earlier messages ({(totalMessages - messages.length).toLocaleString()} more)
+              </Button>
+            </div>
+          ) : null}
+          {query && matchCount === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              No messages match “{find.trim()}”.
+              {hasOlder ? " Load earlier messages to search the full history." : ""}
+            </p>
+          ) : null}
+          {visibleRows.map((row) =>
             row.kind === "day" ? (
               <div key={row.key} className="flex justify-center py-1">
                 <span className="rounded-full bg-background/80 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground ring-1 ring-white/10">
@@ -180,6 +269,7 @@ export function ConversationThread({
           )}
         </div>
       )}
+    </div>
     </div>
   );
 }

@@ -15,23 +15,23 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { Button } from "@/components/ui/button";
 import { AgentsPageSkeleton } from "@/components/whatsapp/AgentsPageSkeleton";
+import { AttentionPanel } from "@/components/whatsapp/AttentionPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import type { WhatsAppLead, WhatsAppWebinar } from "@/data/whatsappWorkerMock";
 import { ApiError } from "@/lib/apiClient";
-import { buildConversation, type Conversation } from "@/lib/inboxModel";
+import { buildConversation } from "@/lib/inboxModel";
 import { useInboxState } from "@/lib/inboxState";
 import {
   agentWorkload,
   attentionFeed,
   overviewCounters,
   PRESENCE_COPY,
-  type AttentionRow,
 } from "@/lib/overviewModel";
 import { cn } from "@/lib/utils";
-import { formatRelativeTime, formatWait, useNow, useReplySla } from "@/lib/whatsappOps";
+import { formatRelativeTime, useNow, useReplySla } from "@/lib/whatsappOps";
 import type { InternalUser } from "@/models";
 import { fetchAgents } from "@/services/usersApi";
-import { fetchWhatsAppLeads, fetchWhatsAppWebinars, leadInitialsFromName } from "@/services/whatsappApi";
+import { fetchAllWhatsAppLeads, fetchWhatsAppWebinars, leadInitialsFromName } from "@/services/whatsappApi";
 import {
   invalidateWhatsAppChannelStatus,
   loadWhatsAppChannelStatus,
@@ -39,7 +39,6 @@ import {
 } from "@/services/whatsappChannelStatus";
 
 const REFRESH_MS = 30_000;
-const POOL_LIMIT = 200;
 
 function todayLabel(): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -47,10 +46,6 @@ function todayLabel(): string {
     day: "numeric",
     month: "long",
   }).format(new Date());
-}
-
-function inboxHref(conversation: Conversation): string {
-  return `/whatsapp/inbox/${encodeURIComponent(conversation.id)}`;
 }
 
 /* ---------- Counters (Chatwoot "Open / Unattended / Unassigned" tiles) ---------- */
@@ -98,7 +93,7 @@ function Counter({
           active && tone === "warn" && "text-amber-200",
         )}
       >
-        {value}
+        {value.toLocaleString()}
       </span>
     </button>
   );
@@ -145,63 +140,6 @@ function PanelEmpty({ children }: { children: ReactNode }) {
   );
 }
 
-const REASON_TONE: Record<AttentionRow["reason"], string> = {
-  handoff: "text-amber-700 dark:text-amber-300",
-  overdue: "text-destructive",
-  unattended: "text-primary",
-  follow_up: "text-muted-foreground",
-};
-
-function AttentionList({ rows, now }: { rows: AttentionRow[]; now: number }) {
-  return (
-    <ul className="jm-scroll min-h-0 flex-1 divide-y divide-white/6 overflow-y-auto overscroll-y-contain">
-      {rows.map(({ conversation, reason, reasonLabel }) => {
-        const wait = conversation.waitingSince ? formatWait(conversation.waitingSince, now) : "";
-        return (
-          <li key={`${reason}-${conversation.id}`}>
-            <Link
-              href={inboxHref(conversation)}
-              className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline-none"
-            >
-              <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-[11px] font-semibold text-primary ring-1 ring-primary/20">
-                {leadInitialsFromName(conversation.lead.name)}
-                {conversation.unread ? (
-                  <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" aria-label="Unread" />
-                ) : null}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium">{conversation.lead.name}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {conversation.assigneeName ?? "Unassigned"}
-                  </span>
-                </span>
-                <span className="block truncate text-xs">
-                  <span className={REASON_TONE[reason]}>{reasonLabel}</span>
-                  {conversation.preview ? <span className="text-muted-foreground"> · {conversation.preview}</span> : null}
-                </span>
-              </span>
-              {wait ? (
-                <span
-                  className={cn(
-                    "hidden shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ring-1 sm:inline-flex",
-                    conversation.overdue
-                      ? "bg-destructive/15 text-destructive ring-destructive/30"
-                      : "bg-white/[0.06] text-muted-foreground ring-white/10",
-                  )}
-                >
-                  <AlarmClock className="size-3" aria-hidden />
-                  {wait}
-                </span>
-              ) : null}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 /* ---------- Page ---------- */
 
 
@@ -233,7 +171,7 @@ export function WhatsAppOverviewPage() {
       .catch(() => undefined);
     try {
       const [leadsRes, webinarsRes] = await Promise.all([
-        fetchWhatsAppLeads({ limit: POOL_LIMIT, offset: 0 }),
+        fetchAllWhatsAppLeads(),
         fetchWhatsAppWebinars({ limit: 50, offset: 0 }).catch(() => ({ items: [] as WhatsAppWebinar[] })),
       ]);
       setLeads(leadsRes.items);
@@ -305,7 +243,7 @@ export function WhatsAppOverviewPage() {
                 ) : null}
                 <span className={cn("relative inline-flex size-2 rounded-full", channelOk === false ? "bg-destructive" : "bg-emerald-400")} />
               </span>
-              {live} live {live === 1 ? "conversation" : "conversations"}
+              {live.toLocaleString()} live {live === 1 ? "conversation" : "conversations"}
             </span>
             {updatedAt ? (
               <>
@@ -353,22 +291,12 @@ export function WhatsAppOverviewPage() {
 
       {/* Call to action: who needs a person, and who is on shift */}
       <div className="grid gap-3 lg:grid-cols-[1.45fr_1fr]">
-        <Panel
-          title="Needs attention"
-          action={feed.length ? <span className="text-xs tabular-nums text-muted-foreground">{feed.length}</span> : null}
-          className="h-[28rem]"
-        >
-          {feed.length === 0 ? (
-            <PanelEmpty>Nothing needs a person right now.</PanelEmpty>
-          ) : (
-            <AttentionList rows={feed} now={now} />
-          )}
-        </Panel>
+        <AttentionPanel rows={feed} viewerName={viewerName} now={now} className="lg:h-[31rem]" />
 
         <Panel
           title="Consultants"
           action={<PanelLink href="/admin/users">Manage</PanelLink>}
-          className="h-[28rem]"
+          className="h-[28rem] lg:h-[31rem]"
         >
           <div className="flex items-center gap-3 border-b border-white/8 px-4 py-2.5">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/25">
@@ -377,8 +305,8 @@ export function WhatsAppOverviewPage() {
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">Joe</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {channelOk === false ? "Channel offline, replies paused" : `Handling ${counters.pending} ${counters.pending === 1 ? "chat" : "chats"}`}
-                {joeOverdue > 0 ? ` · ${joeOverdue} overdue` : ""}
+                {channelOk === false ? "Channel offline, replies paused" : `Handling ${counters.pending.toLocaleString()} ${counters.pending === 1 ? "chat" : "chats"}`}
+                {joeOverdue > 0 ? ` · ${joeOverdue.toLocaleString()} overdue` : ""}
               </span>
             </span>
             <span className={cn("size-2 shrink-0 rounded-full", channelOk === false ? "bg-destructive" : "bg-emerald-400")} aria-hidden />

@@ -4,7 +4,15 @@
  * Everything derives from inbox conversations so the numbers match the inbox folders.
  */
 import type { InternalUser } from "@/models";
-import { normalizeName, type Conversation } from "@/lib/inboxModel";
+import {
+  ATTENTION_REASONS,
+  attentionReason,
+  compareAttention,
+  normalizeName,
+  type AttentionReason,
+  type Conversation,
+  type ListTab,
+} from "@/lib/inboxModel";
 
 export type OverviewCounters = {
   /** A person owns the chat (Chatwoot "open"). */
@@ -123,41 +131,24 @@ export function presenceCounts(rows: AgentWorkload[]): Record<Presence, number> 
 
 export type AttentionRow = {
   conversation: Conversation;
-  /** Why it is on the board, in priority order. */
-  reason: "handoff" | "overdue" | "unattended" | "follow_up";
+  reason: AttentionReason;
   reasonLabel: string;
 };
 
-const REASON_ORDER: Record<AttentionRow["reason"], number> = {
-  handoff: 0,
-  overdue: 1,
-  unattended: 2,
-  follow_up: 3,
-};
-
-/**
- * The action feed: live chats a person must touch, most urgent first.
- * Joe-handled, unanswered chats inside SLA are left out: Joe is on them.
- */
+/** The action feed: live chats a person must touch, most urgent first. */
 export function attentionFeed(conversations: Conversation[]): AttentionRow[] {
   const rows: AttentionRow[] = [];
-  for (const c of conversations) {
-    if (!LIVE.has(c.status)) continue;
-    if (c.status === "open" && c.mode !== "paused") {
-      rows.push({ conversation: c, reason: "handoff", reasonLabel: "Needs a person" });
-    } else if (c.overdue) {
-      rows.push({ conversation: c, reason: "overdue", reasonLabel: "Reply overdue" });
-    } else if (c.status === "open" && c.unanswered) {
-      rows.push({ conversation: c, reason: "unattended", reasonLabel: "Waiting on you" });
-    } else if (c.followUpDue) {
-      rows.push({ conversation: c, reason: "follow_up", reasonLabel: "Follow-up due" });
-    }
+  for (const conversation of conversations) {
+    const reason = attentionReason(conversation);
+    if (!reason) continue;
+    const reasonLabel = ATTENTION_REASONS.find((r) => r.id === reason)!.label;
+    rows.push({ conversation, reason, reasonLabel });
   }
-  return rows.sort((a, b) => {
-    const order = REASON_ORDER[a.reason] - REASON_ORDER[b.reason];
-    if (order !== 0) return order;
-    return String(b.conversation.lastActivityAt ?? "").localeCompare(
-      String(a.conversation.lastActivityAt ?? ""),
-    );
-  });
+  return rows.sort((a, b) => compareAttention(a.conversation, b.conversation));
+}
+
+/** The same view in the inbox: same people, same order. */
+export function attentionInboxHref(scope: ListTab, reason: AttentionReason | "any"): string {
+  const q = new URLSearchParams({ tab: scope, attention: reason, sort: "attention" });
+  return `/whatsapp/inbox?${q.toString()}`;
 }

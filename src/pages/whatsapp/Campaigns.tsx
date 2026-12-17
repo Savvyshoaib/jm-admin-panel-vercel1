@@ -24,7 +24,7 @@ import {
 import { leadChatHref } from "@/lib/whatsappOps";
 import { cn } from "@/lib/utils";
 import {
-  fetchWhatsAppLeads,
+  fetchAllWhatsAppLeads,
   fetchWhatsAppWebinars,
 } from "@/services/whatsappApi";
 
@@ -76,7 +76,7 @@ export function WhatsAppCampaignsPage() {
     setError(null);
     try {
       const [leadRes, webinarRes] = await Promise.all([
-        fetchWhatsAppLeads({ limit: 200, offset: 0 }),
+        fetchAllWhatsAppLeads(),
         fetchWhatsAppWebinars({ limit: 50, offset: 0 }),
       ]);
       setLeads(leadRes.items);

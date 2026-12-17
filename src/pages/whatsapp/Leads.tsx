@@ -29,6 +29,7 @@ import { InteraktPill } from "@/components/whatsapp/InteraktPill";
 import { OriginBadge } from "@/components/whatsapp/OriginBadge";
 import { LeadStatusBadge } from "@/components/whatsapp/LeadStatusBadge";
 import { FilterChip } from "@/components/whatsapp/FilterChip";
+import { SearchTips } from "@/components/whatsapp/inbox/InboxSearchBar";
 import { MetricCard } from "@/components/whatsapp/MetricCard";
 import { ResponseSlaControl } from "@/components/whatsapp/ResponseSlaControl";
 import type {
@@ -39,6 +40,7 @@ import type {
 } from "@/data/whatsappWorkerMock";
 import type { InternalUser } from "@/models";
 import { ApiError } from "@/lib/apiClient";
+import { buildSearchDoc, matchesParsedSearch, parseSearch, type SearchDoc } from "@/lib/leadSearch";
 import { cn } from "@/lib/utils";
 import {
   automationMode,
@@ -46,6 +48,7 @@ import {
   formatRelativeTime,
   inboxGroup,
   leadChatHref,
+  parseApiInstant,
   useNow,
   useReplySla,
   waitingSummary,
@@ -57,7 +60,7 @@ import {
 } from "@/lib/whatsappCampaigns";
 import {
   createWhatsAppLead,
-  fetchWhatsAppLeads,
+  fetchAllWhatsAppLeads,
   fetchWhatsAppWebinars,
   leadInitialsFromName,
   leadTeaserText,
@@ -111,7 +114,43 @@ function readQuickFromSearch(): QuickFilter {
   return "all";
 }
 
-const PAGE_SIZE = 25;
+const PAGE_SIZES = [25, 50, 100] as const;
+
+type LeadSort = "queue" | "name" | "recent" | "budget";
+const LEAD_SORTS: { id: LeadSort; label: string }[] = [
+  { id: "queue", label: "Work queue" },
+  { id: "recent", label: "Latest activity" },
+  { id: "name", label: "Name A–Z" },
+  { id: "budget", label: "Budget (high)" },
+];
+
+const ACTIVITY_WINDOWS: { id: string; label: string }[] = [
+  { id: "24h", label: "Active last 24h" },
+  { id: "7d", label: "Active last 7 days" },
+  { id: "30d", label: "Active last 30 days" },
+  { id: "stale", label: "Quiet 30+ days" },
+  { id: "never", label: "Never contacted" },
+];
+
+function lastActivityMs(lead: WhatsAppLead): number | null {
+  const times = [lead.lastResponseAt, lead.lastContactedAt]
+    .map((v) => parseApiInstant(v)?.getTime() ?? null)
+    .filter((v): v is number => v != null);
+  return times.length ? Math.max(...times) : null;
+}
+
+function matchesActivity(lead: WhatsAppLead, window: string, now: number): boolean {
+  if (window === "all") return true;
+  const at = lastActivityMs(lead);
+  if (window === "never") return at == null;
+  if (at == null) return window === "stale";
+  const age = now - at;
+  const DAY = 86_400_000;
+  if (window === "24h") return age <= DAY;
+  if (window === "7d") return age <= 7 * DAY;
+  if (window === "30d") return age <= 30 * DAY;
+  return age > 30 * DAY;
+}
 
 const conversationFilters: { key: QuickFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -209,6 +248,13 @@ export function WhatsAppLeadsPage() {
   const [market, setMarket] = useState<string>("all");
   const [rep, setRep] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
+  const [booking, setBooking] = useState("all");
+  const [mode, setMode] = useState("all");
+  const [activity, setActivity] = useState("all");
+  const [sort, setSort] = useState<LeadSort>("queue");
+  const [poolTruncated, setPoolTruncated] = useState(false);
+  const [poolTotal, setPoolTotal] = useState(0);
   const [leads, setLeads] = useState<WhatsAppLead[]>([]);
   const [webinars, setWebinars] = useState<WhatsAppWebinar[]>([]);
   const [loading, setLoading] = useState(true);
@@ -232,12 +278,14 @@ export function WhatsAppLeadsPage() {
     setError(null);
     try {
       const [result, webinarRes] = await Promise.all([
-        fetchWhatsAppLeads({ limit: 200, offset: 0 }),
+        fetchAllWhatsAppLeads(),
         fetchWhatsAppWebinars({ limit: 50, offset: 0 }).catch(() => ({
           items: [] as WhatsAppWebinar[],
         })),
       ]);
       setLeads(result.items);
+      setPoolTruncated(result.truncated);
+      setPoolTotal(result.total);
       setWebinars(webinarRes.items);
     } catch (err) {
       const message =
@@ -318,42 +366,57 @@ export function WhatsAppLeadsPage() {
     [agents],
   );
 
+  const parsedSearch = useMemo(() => parseSearch(search), [search]);
+  const searchDocs = useMemo(() => {
+    const docs = new Map<string, SearchDoc>();
+    for (const lead of leads) {
+      const f = conversationFlags(lead, slaMinutes, now);
+      const flags: string[] = [];
+      if (f.overdue) flags.push("overdue");
+      if (f.unanswered) flags.push("unanswered");
+      if (f.followUpDue) flags.push("followup");
+      if (f.handoff) flags.push("handoff", "person");
+      if (f.mode === "active") flags.push("joe");
+      docs.set(lead.id, buildSearchDoc(lead, { flags }));
+    }
+    return docs;
+  }, [leads, slaMinutes, now]);
+
   const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    return leads.filter((lead) => {
+    const rows = leads.filter((lead) => {
       if (quick === "high_interest" && lead.interest !== "High") return false;
       if (!matchesQuick(lead, quick, slaMinutes, now)) return false;
       if (interest !== "all" && lead.interest !== interest) return false;
       if (market !== "all" && lead.market !== market) return false;
       if (rep !== "all" && lead.assignedRep !== rep) return false;
-      if (!q) return true;
-      return (
-        lead.name.toLowerCase().includes(q) ||
-        lead.phone.toLowerCase().includes(q) ||
-        lead.email.toLowerCase().includes(q) ||
-        lead.source.toLowerCase().includes(q) ||
-        lead.assignedRep.toLowerCase().includes(q)
-      );
-    }).sort((a, b) => {
+      if (booking !== "all" && lead.bookingState !== booking) return false;
+      if (mode !== "all" && automationMode(lead) !== mode) return false;
+      if (!matchesActivity(lead, activity, now)) return false;
+      const doc = searchDocs.get(lead.id);
+      return doc ? matchesParsedSearch(doc, parsedSearch) : true;
+    });
+    const byName = (a: WhatsAppLead, b: WhatsAppLead) => a.name.localeCompare(b.name);
+    return rows.sort((a, b) => {
+      if (sort === "name") return byName(a, b);
+      if (sort === "recent") return (lastActivityMs(b) ?? 0) - (lastActivityMs(a) ?? 0) || byName(a, b);
+      if (sort === "budget") return (b.budget ?? -1) - (a.budget ?? -1) || byName(a, b);
       const rank =
         groupRank[inboxGroup(a, slaMinutes, now)] -
         groupRank[inboxGroup(b, slaMinutes, now)];
-      if (rank !== 0) return rank;
-      return a.name.localeCompare(b.name);
+      return rank !== 0 ? rank : byName(a, b);
     });
-  }, [leads, search, quick, interest, market, rep, slaMinutes, now]);
+  }, [leads, searchDocs, parsedSearch, quick, interest, market, rep, booking, mode, activity, sort, slaMinutes, now]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paged = useMemo(
-    () =>
-      filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filtered, safePage],
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage, pageSize],
   );
 
   useEffect(() => {
     setPage(1);
-  }, [search, quick, interest, market, rep]);
+  }, [search, quick, interest, market, rep, booking, mode, activity, sort, pageSize]);
 
   const setQuickFilter = (key: QuickFilter) => {
     setQuick(key);
@@ -685,10 +748,13 @@ export function WhatsAppLeadsPage() {
                       setSearch(e.target.value);
                       setPage(1);
                     }}
-                    placeholder="Search name, phone, email, source…"
-                    className="h-9 rounded-xl pl-9"
+                    placeholder="Name, phone, email, owner:alex, is:overdue…"
+                    className="h-9 rounded-xl pl-9 pr-10"
                     aria-label="Search leads"
                   />
+                  <div className="absolute right-1 top-1/2 -translate-y-1/2">
+                    <SearchTips search={search} onSearch={setSearch} />
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                   <Select
@@ -790,6 +856,57 @@ export function WhatsAppLeadsPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <Select value={booking} onValueChange={setBooking}>
+                    <SelectTrigger className="h-9 w-full rounded-xl text-xs sm:w-36" aria-label="Booking">
+                      <SelectValue placeholder="Booking" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Any booking</SelectItem>
+                      <SelectItem value="none">No booking</SelectItem>
+                      <SelectItem value="link_sent">Link sent</SelectItem>
+                      <SelectItem value="awaiting">Awaiting</SelectItem>
+                      <SelectItem value="verified">Verified</SelectItem>
+                      <SelectItem value="invalid_link">Invalid link</SelectItem>
+                      <SelectItem value="cancelled">Cancelled</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={mode} onValueChange={setMode}>
+                    <SelectTrigger className="h-9 w-full rounded-xl text-xs sm:w-40" aria-label="Who is replying">
+                      <SelectValue placeholder="Who is replying" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Anyone replying</SelectItem>
+                      <SelectItem value="active">Joe replying</SelectItem>
+                      <SelectItem value="human">Person in control</SelectItem>
+                      <SelectItem value="paused">Paused</SelectItem>
+                      <SelectItem value="blocked">Do not message</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={activity} onValueChange={setActivity}>
+                    <SelectTrigger className="h-9 w-full rounded-xl text-xs sm:w-40" aria-label="Last activity">
+                      <SelectValue placeholder="Last activity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Any activity</SelectItem>
+                      {ACTIVITY_WINDOWS.map((w) => (
+                        <SelectItem key={w.id} value={w.id}>
+                          {w.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={sort} onValueChange={(v) => setSort(v as LeadSort)}>
+                    <SelectTrigger className="h-9 w-full rounded-xl text-xs sm:w-36" aria-label="Sort">
+                      <SelectValue placeholder="Sort" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LEAD_SORTS.map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </div>
@@ -813,6 +930,9 @@ export function WhatsAppLeadsPage() {
                       setInterest("all");
                       setMarket("all");
                       setRep("all");
+                      setBooking("all");
+                      setMode("all");
+                      setActivity("all");
                       setPage(1);
                     }}
                   >
@@ -838,7 +958,7 @@ export function WhatsAppLeadsPage() {
                     const wait = waitingSummary(lead, slaMinutes, now);
                     return (
                       <li key={lead.id}>
-                        {group !== previous ? (
+                        {sort === "queue" && group !== previous ? (
                           <p className="border-b border-white/6 bg-white/[0.015] px-4 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
                             {groupLabel[group]}
                           </p>
@@ -900,11 +1020,44 @@ export function WhatsAppLeadsPage() {
 
                 <div className="flex flex-col gap-3 border-t border-white/8 px-4 py-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                   <span>
-                    Showing {(safePage - 1) * PAGE_SIZE + 1}–
-                    {Math.min(safePage * PAGE_SIZE, filtered.length)} of{" "}
-                    {filtered.length}
+                    Showing {((safePage - 1) * pageSize + 1).toLocaleString()}–
+                    {Math.min(safePage * pageSize, filtered.length).toLocaleString()} of{" "}
+                    {filtered.length.toLocaleString()}
+                    {filtered.length !== leads.length
+                      ? ` (${leads.length.toLocaleString()} in pool)`
+                      : ""}
+                    {poolTruncated ? (
+                      <span className="ml-2 text-amber-300">
+                        Loaded {leads.length.toLocaleString()} of {poolTotal.toLocaleString()}. Narrow with search.
+                      </span>
+                    ) : null}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5">
+                      Rows
+                      <select
+                        value={pageSize}
+                        onChange={(e) => setPageSize(Number(e.target.value))}
+                        aria-label="Rows per page"
+                        className="glass-input h-8 rounded-lg border border-input px-1.5 text-xs"
+                      >
+                        {PAGE_SIZES.map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-xl"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage(1)}
+                      aria-label="First page"
+                    >
+                      First
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -914,19 +1067,39 @@ export function WhatsAppLeadsPage() {
                     >
                       Previous
                     </Button>
-                    <span className="tabular-nums">
-                      {safePage} / {totalPages}
-                    </span>
+                    <label className="flex items-center gap-1 tabular-nums">
+                      <input
+                        type="number"
+                        min={1}
+                        max={totalPages}
+                        value={safePage}
+                        aria-label="Page number"
+                        onChange={(e) => {
+                          const n = Number(e.target.value);
+                          if (Number.isFinite(n)) setPage(Math.min(totalPages, Math.max(1, Math.floor(n))));
+                        }}
+                        className="glass-input h-8 w-14 rounded-lg border border-input px-1.5 text-center text-xs"
+                      />
+                      / {totalPages.toLocaleString()}
+                    </label>
                     <Button
                       variant="outline"
                       size="sm"
                       className="h-8 rounded-xl"
                       disabled={safePage >= totalPages}
-                      onClick={() =>
-                        setPage((p) => Math.min(totalPages, p + 1))
-                      }
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                     >
                       Next
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 rounded-xl"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage(totalPages)}
+                      aria-label="Last page"
+                    >
+                      Last
                     </Button>
                   </div>
                 </div>

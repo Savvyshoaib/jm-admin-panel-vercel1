@@ -22,6 +22,13 @@ import {
   type LeadOrigin,
 } from "@/lib/whatsappCampaigns";
 import {
+  buildSearchDoc,
+  matchesParsedSearch,
+  parseSearch,
+  type ParsedSearch,
+  type SearchDoc,
+} from "@/lib/leadSearch";
+import {
   automationMode,
   conversationFlags,
   isClosedLead,
@@ -40,7 +47,17 @@ export type FolderId =
   | "joe"
   | "follow_up"
   | "booked";
-export type SortId = "latest" | "waiting" | "priority";
+export type SortId = "latest" | "waiting" | "priority" | "attention";
+
+/** Why a live chat needs a person, in priority order. */
+export type AttentionReason = "handoff" | "overdue" | "unattended" | "follow_up";
+
+export const ATTENTION_REASONS: { id: AttentionReason; label: string }[] = [
+  { id: "handoff", label: "Needs a person" },
+  { id: "overdue", label: "Reply overdue" },
+  { id: "unattended", label: "Waiting on you" },
+  { id: "follow_up", label: "Follow-up due" },
+];
 
 /** Per-conversation state the API does not hold yet. Stored locally. */
 export type ConversationOverrides = {
@@ -311,23 +328,83 @@ export function matchesStatus(
   return conversation.status === status;
 }
 
-export function matchesSearch(conversation: Conversation, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
+const searchDocs = new WeakMap<Conversation, SearchDoc>();
+
+function conversationSearchDoc(conversation: Conversation): SearchDoc {
+  const cached = searchDocs.get(conversation);
+  if (cached) return cached;
+  const flags: string[] = [];
+  if (conversation.unread) flags.push("unread");
+  if (conversation.overdue) flags.push("overdue");
+  if (conversation.unanswered) flags.push("unanswered");
+  if (conversation.followUpDue) flags.push("followup");
+  if (conversation.mode === "human" || conversation.mode === "paused") flags.push("handoff");
+  if (conversation.status === "open") flags.push("person");
+  if (conversation.status === "pending") flags.push("joe");
+  if (conversation.status === "snoozed") flags.push("snoozed");
+  if (conversation.status === "resolved") flags.push("resolved");
+  const doc = buildSearchDoc(conversation.lead, {
+    webinar: conversation.webinarTitle,
+    labels: conversation.labels,
+    preview: conversation.preview,
+    assignee: conversation.assigneeName,
+    flags,
+  });
+  searchDocs.set(conversation, doc);
+  return doc;
+}
+
+export function matchesSearch(
+  conversation: Conversation,
+  query: string | ParsedSearch,
+): boolean {
+  const parsed = typeof query === "string" ? parseSearch(query) : query;
+  if (parsed.empty) return true;
+  return matchesParsedSearch(conversationSearchDoc(conversation), parsed);
+}
+
+/** Dropdown filters on top of the folder/status/search view. */
+export type AdvancedFilters = {
+  /** "all" = no filter, "any" = anything needing attention, or one AttentionReason. */
+  attention: string;
+  market: string;
+  interest: string;
+  booking: string;
+  mode: string;
+  priority: string;
+  unreadOnly: boolean;
+};
+
+export const NO_ADVANCED_FILTERS: AdvancedFilters = {
+  attention: "all",
+  market: "all",
+  interest: "all",
+  booking: "all",
+  mode: "all",
+  priority: "all",
+  unreadOnly: false,
+};
+
+export function advancedFilterCount(f: AdvancedFilters): number {
+  return (
+    [f.attention, f.market, f.interest, f.booking, f.mode, f.priority].filter((v) => v !== "all").length +
+    (f.unreadOnly ? 1 : 0)
+  );
+}
+
+export function matchesAdvanced(conversation: Conversation, f: AdvancedFilters): boolean {
   const lead = conversation.lead;
-  const haystack = [
-    lead.name,
-    lead.phone,
-    lead.email,
-    lead.source,
-    conversation.preview,
-    conversation.webinarTitle ?? "",
-    conversation.assigneeName ?? "",
-    ...conversation.labels,
-  ]
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(q);
+  if (f.attention !== "all") {
+    const reason = attentionReason(conversation);
+    if (!reason || (f.attention !== "any" && reason !== f.attention)) return false;
+  }
+  if (f.market !== "all" && lead.market !== f.market) return false;
+  if (f.interest !== "all" && lead.interest !== f.interest) return false;
+  if (f.booking !== "all" && lead.bookingState !== f.booking) return false;
+  if (f.mode !== "all" && conversation.mode !== f.mode) return false;
+  if (f.priority !== "all" && conversation.priority !== f.priority) return false;
+  if (f.unreadOnly && !conversation.unread) return false;
+  return true;
 }
 
 export type ListQuery = {
@@ -339,6 +416,7 @@ export type ListQuery = {
   search?: string;
   viewerName?: string | null;
   sort?: SortId;
+  advanced?: AdvancedFilters;
 };
 
 export function filterConversations(
@@ -347,6 +425,7 @@ export function filterConversations(
 ): Conversation[] {
   const label = normalizeName(query.label);
   const assignee = normalizeName(query.assignee);
+  const parsedSearch = parseSearch(query.search ?? "");
   const result = conversations.filter((conversation) => {
     if (!matchesTab(conversation, query.tab, query.viewerName)) return false;
     if (!matchesStatus(conversation, query.status)) return false;
@@ -357,10 +436,46 @@ export function filterConversations(
     if (assignee && normalizeName(conversation.assigneeName) !== assignee) {
       return false;
     }
-    if (!matchesSearch(conversation, query.search ?? "")) return false;
+    if (query.advanced && !matchesAdvanced(conversation, query.advanced)) return false;
+    if (!matchesSearch(conversation, parsedSearch)) return false;
     return true;
   });
   return sortConversations(result, query.sort ?? "latest");
+}
+
+/**
+ * Why a chat needs a person, or null when it does not.
+ * Joe's unanswered chats inside the reply alert are left out: Joe is on them.
+ */
+export function attentionReason(c: Conversation): AttentionReason | null {
+  if (c.status !== "open" && c.status !== "pending") return null;
+  if (c.status === "open" && c.mode !== "paused") return "handoff";
+  if (c.overdue) return "overdue";
+  if (c.status === "open" && c.unanswered) return "unattended";
+  if (c.followUpDue) return "follow_up";
+  return null;
+}
+
+/**
+ * Most urgent first: by reason, then leads waiting on a reply (longest wait first),
+ * then the chats left untouched the longest. New arrivals join the end of their
+ * group, so a refresh does not move the rows someone is working through.
+ */
+export function compareAttention(a: Conversation, b: Conversation): number {
+  const rank = (c: Conversation) => {
+    const reason = attentionReason(c);
+    return reason
+      ? ATTENTION_REASONS.findIndex((r) => r.id === reason)
+      : ATTENTION_REASONS.length;
+  };
+  const byReason = rank(a) - rank(b);
+  if (byReason !== 0) return byReason;
+  const aw = ms(a.waitingSince);
+  const bw = ms(b.waitingSince);
+  if ((aw == null) !== (bw == null)) return aw == null ? 1 : -1;
+  const at = aw ?? ms(a.lastActivityAt) ?? Number.MAX_SAFE_INTEGER;
+  const bt = bw ?? ms(b.lastActivityAt) ?? Number.MAX_SAFE_INTEGER;
+  return at - bt || a.lead.name.localeCompare(b.lead.name);
 }
 
 export function sortConversations(
@@ -370,6 +485,7 @@ export function sortConversations(
   const byLatest = (a: Conversation, b: Conversation) =>
     (ms(b.lastActivityAt) ?? 0) - (ms(a.lastActivityAt) ?? 0);
   const rows = [...conversations];
+  if (sort === "attention") return rows.sort(compareAttention);
   if (sort === "waiting") {
     rows.sort((a, b) => {
       const aw = ms(a.waitingSince);

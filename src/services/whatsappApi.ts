@@ -1397,6 +1397,119 @@ export async function fetchWhatsAppLeadMessages(
   };
 }
 
+/** Rows per request when walking the whole lead pool. */
+export const WHATSAPP_LEAD_PAGE_SIZE = 200;
+/** Safety stop so a runaway pool cannot hang the browser. */
+export const WHATSAPP_LEAD_POOL_CAP = 5000;
+
+export type WhatsAppLeadPool = {
+  items: WhatsAppLead[];
+  /** Total the API reports (may exceed `items.length` when truncated). */
+  total: number;
+  /** True when the cap stopped us before the whole pool was loaded. */
+  truncated: boolean;
+  message: string;
+};
+
+/**
+ * Load the whole lead pool by walking pages. A single `limit: 200` call silently
+ * dropped everything after the 200th lead, which made queue counts wrong.
+ */
+export async function fetchAllWhatsAppLeads(options?: {
+  max?: number;
+  pageSize?: number;
+}): Promise<WhatsAppLeadPool> {
+  const pageSize = options?.pageSize ?? WHATSAPP_LEAD_PAGE_SIZE;
+  const max = options?.max ?? WHATSAPP_LEAD_POOL_CAP;
+  const first = await fetchWhatsAppLeads({ limit: pageSize, offset: 0 });
+  const byId = new Map<string, WhatsAppLead>();
+  const add = (rows: WhatsAppLead[]) => {
+    for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row);
+  };
+  add(first.items);
+  let total = first.total;
+  let lastPageFull = first.items.length >= pageSize;
+
+  if (lastPageFull) {
+    if (total > first.items.length) {
+      // Total is known: fetch the remaining pages a few at a time.
+      const offsets: number[] = [];
+      for (let o = pageSize; o < Math.min(total, max); o += pageSize) offsets.push(o);
+      for (let i = 0; i < offsets.length; i += 4) {
+        const batch = await Promise.all(
+          offsets
+            .slice(i, i + 4)
+            .map((offset) => fetchWhatsAppLeads({ limit: pageSize, offset })),
+        );
+        for (const page of batch) add(page.items);
+      }
+    } else {
+      // The API did not report a larger total: walk until a short page.
+      let offset = pageSize;
+      while (lastPageFull && byId.size < max) {
+        const page = await fetchWhatsAppLeads({ limit: pageSize, offset });
+        add(page.items);
+        lastPageFull = page.items.length >= pageSize;
+        offset += pageSize;
+      }
+      total = Math.max(total, byId.size);
+    }
+  }
+
+  let items = [...byId.values()];
+  const truncated = items.length >= max && total > max;
+  if (items.length > max) items = items.slice(0, max);
+  return {
+    items,
+    total: Math.max(total, items.length),
+    truncated,
+    message: first.message,
+  };
+}
+
+/**
+ * Open a thread: the first page plus the last page. The API's sort order is not
+ * documented, so reading both ends guarantees the newest messages are present
+ * whichever way it sorts. `total` says whether older history is still unloaded.
+ */
+export async function fetchWhatsAppLeadThread(
+  leadId: string,
+  pageSize = 100,
+): Promise<{ items: WhatsAppThreadMessage[]; total: number }> {
+  const head = await fetchWhatsAppLeadMessages(leadId, { limit: pageSize, offset: 0 });
+  if (head.total <= head.items.length) return { items: head.items, total: head.total };
+  const tail = await fetchWhatsAppLeadMessages(leadId, {
+    limit: pageSize,
+    offset: Math.max(0, head.total - pageSize),
+  });
+  const byId = new Map<string, WhatsAppThreadMessage>();
+  for (const row of [...head.items, ...tail.items]) byId.set(row.id, row);
+  return {
+    items: [...byId.values()].sort((a, b) => String(a.at).localeCompare(String(b.at))),
+    total: head.total,
+  };
+}
+
+/** Every message in a thread (explicit "load full history"). */
+export async function fetchAllWhatsAppLeadMessages(
+  leadId: string,
+  options?: { max?: number; pageSize?: number },
+): Promise<{ items: WhatsAppThreadMessage[]; total: number }> {
+  const pageSize = options?.pageSize ?? 100;
+  const max = options?.max ?? 2000;
+  const first = await fetchWhatsAppLeadMessages(leadId, { limit: pageSize, offset: 0 });
+  const byId = new Map<string, WhatsAppThreadMessage>();
+  for (const row of first.items) byId.set(row.id, row);
+  for (let offset = pageSize; offset < Math.min(first.total, max); offset += pageSize) {
+    const page = await fetchWhatsAppLeadMessages(leadId, { limit: pageSize, offset });
+    for (const row of page.items) byId.set(row.id, row);
+  }
+  return {
+    items: [...byId.values()].sort((a, b) => String(a.at).localeCompare(String(b.at))),
+    total: first.total,
+  };
+}
+
 export async function deleteWhatsAppWebinarOutcome(
   webinarId: string,
   leadId: string,
